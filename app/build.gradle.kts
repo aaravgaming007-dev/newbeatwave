@@ -143,8 +143,14 @@ android {
             isShrinkResources = true
             isCrunchPngs = false
             isDebuggable = false
-            if (file("keystore/release.keystore").exists()) {
+            val releaseKeystore = file("keystore/release.keystore")
+            val hasReleaseCreds = !signingConfigs.getByName("release").storePassword.isNullOrBlank() &&
+                !signingConfigs.getByName("release").keyAlias.isNullOrBlank() &&
+                !signingConfigs.getByName("release").keyPassword.isNullOrBlank()
+            if (releaseKeystore.exists() && releaseKeystore.length() > 0L && hasReleaseCreds) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

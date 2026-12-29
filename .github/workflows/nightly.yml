@@ -57,8 +57,12 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
         run: |
-          mkdir -p app/keystore
-          echo "$KEYSTORE_BASE64" | base64 -d > app/keystore/release.keystore
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p app/keystore
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/keystore/release.keystore
+          else
+            echo "No KEYSTORE secret set; release build will fall back to generated keystore."
+          fi
 
       - name: Build Universal GMS Release APK
         env:
