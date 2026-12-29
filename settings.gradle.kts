@@ -41,9 +41,7 @@ dependencyResolutionManagement {
     }
 }
 
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version("1.0.0")
-}
+// foojay-resolver-convention omitted: CI provides JDK 21 directly via setup-java.
 
 rootProject.name = "beatwave"
 include(":app")
