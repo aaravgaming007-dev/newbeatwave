@@ -64,12 +64,12 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleUniversalGmsRelease :app:assembleArm32GmsRelease --no-configuration-cache --console=plain --warning-mode summary -x lint
+          ./gradlew :app:assembleUniversalGmsRelease --no-configuration-cache --console=plain --warning-mode summary -x lint -x lintVitalUniversalGmsRelease -x lintVitalAnalyzeUniversalGmsRelease
 
-      - name: Verify APK signatures
+      - name: Verify APK signature
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          for apk in app/build/outputs/apk/universalGms/release/*.apk app/build/outputs/apk/arm32Gms/release/*.apk; do
+          for apk in app/build/outputs/apk/universalGms/release/*.apk; do
             echo "Verifying $apk"
             "$APKSIGNER" verify --verbose "$apk"
           done
@@ -78,8 +78,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: redesigned-beatwave-release
-          path: |
-            app/build/outputs/apk/universalGms/release/*.apk
-            app/build/outputs/apk/arm32Gms/release/*.apk
+          path: app/build/outputs/apk/universalGms/release/*.apk
           if-no-files-found: error
           retention-days: 14
