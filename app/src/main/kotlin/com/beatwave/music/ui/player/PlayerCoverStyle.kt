@@ -119,7 +119,7 @@ private object SleeveMinimalCoverStyle : PlayerCoverStyle {
 }
 
 private object VinylStudioCoverStyle : PlayerCoverStyle {
-    override val morph = CoverMorph.DISSOLVE
+    override val morph = CoverMorph.FADE
     override val spins = true
     override val artSpinsWithShape = true
     @Composable
