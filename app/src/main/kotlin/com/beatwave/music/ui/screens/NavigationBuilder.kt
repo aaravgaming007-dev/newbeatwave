@@ -705,6 +705,9 @@ fun NavGraphBuilder.navigationBuilder(
     sharedComposable("wrapped") {
         WrappedScreen(navController)
     }
+    sharedComposable("admin_panel") {
+        AdminPanelScreen(navController)
+    }
 
     sharedComposable("ambient_mode") {
         AmbientModeScreen(navController)

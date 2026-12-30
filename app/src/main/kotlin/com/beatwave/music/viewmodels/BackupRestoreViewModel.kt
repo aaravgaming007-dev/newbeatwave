@@ -152,7 +152,9 @@ class BackupRestoreViewModel(
         }.onFailure {
             reportException(it)
             Timber.tag("RESTORE").e(it, "Restore failed")
-            Toast.makeText(context, R.string.restore_failed, Toast.LENGTH_SHORT).show()
+            val detail = it.message?.take(80)
+            val msg = if (!detail.isNullOrBlank()) "Restore failed: $detail" else context.getString(R.string.restore_failed)
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             if (databaseClosed || restoreCommitted) {
                 restartApplication(context.applicationContext)
                 exitProcess(0)
@@ -167,9 +169,13 @@ class BackupRestoreViewModel(
         databaseFile: File,
         stagedFiles: MutableMap<File, StagedFileReplacement>,
     ) {
-        val destinationFile = when (entryName) {
-            SETTINGS_FILENAME -> context.filesDir.resolve("datastore").resolve(SETTINGS_FILENAME)
-            InternalDatabase.DB_NAME -> databaseFile
+        val leafName = entryName.replace('\\', '/').substringAfterLast('/')
+        val destinationFile = when {
+            leafName == SETTINGS_FILENAME -> context.filesDir.resolve("datastore").resolve(SETTINGS_FILENAME)
+            leafName == InternalDatabase.DB_NAME ||
+                leafName.equals("song.db", ignoreCase = true) ||
+                leafName.equals("internal.db", ignoreCase = true) ||
+                leafName.equals("beatwave.db", ignoreCase = true) -> databaseFile
             else -> {
                 if (!entryName.startsWith("$HOME_BACKGROUND_ZIP_DIR/")) {
                     Timber.tag("RESTORE").i("Skipping unexpected entry: $entryName")

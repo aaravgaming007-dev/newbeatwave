@@ -269,6 +269,9 @@ fun PlayerThemeScreen(
                                 PlayerArtworkStyle.CARD -> stringResource(R.string.player_theme_card)
                                 PlayerArtworkStyle.VINYL -> stringResource(R.string.player_theme_vinyl)
                                 PlayerArtworkStyle.CLOVER -> stringResource(R.string.player_theme_clover)
+                                PlayerArtworkStyle.SLEEVE_MINIMAL -> "Sleeve"
+                                PlayerArtworkStyle.VINYL_STUDIO -> "Studio Vinyl"
+                                PlayerArtworkStyle.EDITORIAL -> "Editorial"
                             },
                             selected = artworkStyle == style,
                             onClick = { onArtworkStyleChange(style) },
@@ -934,6 +937,8 @@ private fun PlayerPreview(
             RoundedCornerShape(0.dp)
         } else when (artworkStyle) {
             PlayerArtworkStyle.CARD -> ContinuousRoundedRectangle(10.dp)
+            PlayerArtworkStyle.SLEEVE_MINIMAL -> RoundedCornerShape(4.dp)
+            PlayerArtworkStyle.EDITORIAL -> RoundedCornerShape(10.dp)
             else -> CircleShape
         }
         Box(
@@ -951,7 +956,7 @@ private fun PlayerPreview(
                 error = painterResource(R.drawable.beatwave_logo),
                 modifier = Modifier.fillMaxSize(),
             )
-            if (previewShape == CircleShape && artworkStyle == PlayerArtworkStyle.VINYL) {
+            if (previewShape == CircleShape && (artworkStyle == PlayerArtworkStyle.VINYL || artworkStyle == PlayerArtworkStyle.VINYL_STUDIO)) {
                 Canvas(Modifier.fillMaxSize()) {
                     val r = size.minDimension / 2f
                     drawCircle(

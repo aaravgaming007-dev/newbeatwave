@@ -365,10 +365,12 @@ private fun MockArtwork(style: MockupStyle, isPortrait: Boolean, modifier: Modif
         RoundedCornerShape(0.dp)
     } else when (style.artwork) {
         PlayerArtworkStyle.CARD -> ContinuousRoundedRectangle(style.artworkCorner)
-        PlayerArtworkStyle.VINYL -> CircleShape
+        PlayerArtworkStyle.VINYL, PlayerArtworkStyle.VINYL_STUDIO -> CircleShape
         // The real clover is a four-petal squircle; a heavily rounded square reads the same at
         // mockup scale without duplicating the shape maths.
         PlayerArtworkStyle.CLOVER -> RoundedCornerShape(42)
+        PlayerArtworkStyle.SLEEVE_MINIMAL -> RoundedCornerShape(6.dp)
+        PlayerArtworkStyle.EDITORIAL -> RoundedCornerShape(14.dp)
     }
     Box(
         modifier = modifier
@@ -383,7 +385,7 @@ private fun MockArtwork(style: MockupStyle, isPortrait: Boolean, modifier: Modif
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(0.34f),
         )
-        if (shape == CircleShape && style.artwork == PlayerArtworkStyle.VINYL) {
+        if (shape == CircleShape && (style.artwork == PlayerArtworkStyle.VINYL || style.artwork == PlayerArtworkStyle.VINYL_STUDIO)) {
             Box(
                 Modifier
                     .fillMaxSize(0.08f)

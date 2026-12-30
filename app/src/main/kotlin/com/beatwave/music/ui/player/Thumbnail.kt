@@ -708,12 +708,17 @@ private fun ThumbnailItem(
                 .fullArtworkMorphTarget(
                     cornerRadiusPx = with(artworkDensity) {
                         when (artworkStyle) {
-                            PlayerArtworkStyle.CARD -> dimensions.cornerRadius.toPx()
+                            PlayerArtworkStyle.CARD,
+                            PlayerArtworkStyle.SLEEVE_MINIMAL,
+                            PlayerArtworkStyle.EDITORIAL,
+                            -> dimensions.cornerRadius.toPx()
                             else -> dimensions.thumbnailSize.toPx() / 2f
                         }
                     },
-                    // Cards travel between players; vinyl and clover covers resolve in place.
-                    travels = artworkStyle == PlayerArtworkStyle.CARD,
+                    // Cards and editorial sleeves travel between players; vinyl and clover resolve in place.
+                    travels = artworkStyle == PlayerArtworkStyle.CARD ||
+                        artworkStyle == PlayerArtworkStyle.SLEEVE_MINIMAL ||
+                        artworkStyle == PlayerArtworkStyle.EDITORIAL,
                 )
                 .graphicsLayer {
                     rotationZ = rotation.value

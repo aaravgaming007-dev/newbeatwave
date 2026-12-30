@@ -51,9 +51,10 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * Fisheye barrel-lens lyrics renderer: the line in the center sweet spot magnifies crisp
- * and luminous while lines above and below curve inward, tilt gently in 3D, shrink, and
- * fade toward the top and bottom edges of the lens.
+ * True barrel-lens fisheye lyrics renderer (matching Convx's smooth frame-locked feel):
+ * the active line in the lens center magnifies crisp and luminous while lines above and below
+ * curve cylindrically inward with 3D rotationX tilt, cubic vertical compression toward the
+ * center horizon, and radial alpha falloff.
  */
 @Composable
 fun FisheyeLyrics(
@@ -88,7 +89,7 @@ fun FisheyeLyrics(
         )
     }
 
-    val verticalPadDp = with(density) { (viewportHeightPx * 0.42f).toDp() }.coerceAtLeast(160.dp)
+    val verticalPadDp = with(density) { (viewportHeightPx * 0.44f).toDp() }.coerceAtLeast(180.dp)
 
     Box(
         modifier = modifier
@@ -98,8 +99,8 @@ fun FisheyeLyrics(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.18f to Color.Black,
-                        0.82f to Color.Black,
+                        0.20f to Color.Black,
+                        0.80f to Color.Black,
                         1.0f to Color.Transparent,
                     ),
                     blendMode = BlendMode.DstIn,
@@ -109,8 +110,8 @@ fun FisheyeLyrics(
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = verticalPadDp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = verticalPadDp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -120,8 +121,8 @@ fun FisheyeLyrics(
             ) { index, entry ->
                 val isActive = isSynced && index == currentIndex
                 val inkColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.55f),
-                    animationSpec = tween(durationMillis = 220),
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.48f),
+                    animationSpec = tween(durationMillis = 200),
                     label = "fisheyeInk",
                 )
 
@@ -132,22 +133,23 @@ fun FisheyeLyrics(
                         val centerY = vh / 2f
                         val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
                         val itemCenterY = if (info != null) {
-                            (info.offset + info.size / 2f)
+                            info.offset + info.size / 2f
                         } else {
                             centerY
                         }
-                        val normDist = ((itemCenterY - centerY) / (vh * 0.52f)).coerceIn(-1.25f, 1.25f)
+                        val normDist = ((itemCenterY - centerY) / (vh * 0.48f)).coerceIn(-1.35f, 1.35f)
                         val absDist = abs(normDist).coerceIn(0f, 1f)
                         val barrel = absDist * absDist
 
-                        // Fisheye lens magnification at center, barrel shrink & tilt toward edges.
-                        val lensScale = (1.18f - 0.50f * barrel).coerceIn(0.62f, 1.18f)
+                        // Dramatic sphere/fisheye projection: wide bulge in center, tight compressed arc at edges.
+                        val lensScale = (1.30f - 0.72f * barrel).coerceIn(0.56f, 1.30f)
                         scaleX = lensScale
-                        scaleY = (lensScale * (1f - 0.14f * barrel)).coerceIn(0.54f, 1.18f)
-                        rotationX = (-normDist * 30f).coerceIn(-38f, 38f)
-                        cameraDistance = 14f * density.density
+                        scaleY = (lensScale * (1f - 0.22f * barrel)).coerceIn(0.42f, 1.30f)
+                        rotationX = (-normDist * 42f).coerceIn(-54f, 54f)
+                        translationY = -(normDist * absDist * absDist) * (vh * 0.14f)
+                        cameraDistance = 11f * density.density
                         transformOrigin = TransformOrigin.Center
-                        alpha = (1f - absDist.pow(1.35f) * 0.86f).coerceIn(0.14f, 1f)
+                        alpha = (1f - absDist.pow(1.25f) * 0.90f).coerceIn(0.10f, 1f)
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -162,15 +164,15 @@ fun FisheyeLyrics(
                     style = TextStyle(
                         color = inkColor,
                         fontFamily = fontFamily,
-                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        fontSize = fontSize.coerceIn(18f, 40f).sp,
-                        lineHeight = (fontSize.coerceIn(18f, 40f) * 1.22f).sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = fontSize.coerceIn(18f, 38f).sp,
+                        lineHeight = (fontSize.coerceIn(18f, 38f) * 1.18f).sp,
                         textAlign = TextAlign.Center,
                         shadow = if (isActive) {
                             Shadow(
-                                color = Color.White.copy(alpha = 0.45f),
+                                color = Color.White.copy(alpha = 0.50f),
                                 offset = Offset.Zero,
-                                blurRadius = 24f,
+                                blurRadius = 28f,
                             )
                         } else null,
                     ),

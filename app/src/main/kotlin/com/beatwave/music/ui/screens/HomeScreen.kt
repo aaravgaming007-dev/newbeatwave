@@ -120,6 +120,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -591,109 +592,222 @@ fun HomeScreen(
                         )
                     },
                 ) {
-                    // Distinct BeatWave hero greeting header + quick-action pills
+                    // BeatWave editorial masthead + Featured Sleeve + 2x3 Quick Play grid
                     item(key = "beatwave_home_header", contentType = "beatwave_home_header") {
+                        val heroSong = mediaMetadataState.value
+                        val heroPlaying = isPlayingState.value
+                        val quickSongs = remember(homePage) {
+                            buildList {
+                                homePage?.sections.orEmpty().forEach { section ->
+                                    section.items.filterIsInstance<SongItem>().forEach { item ->
+                                        if (size < 6 && none { it.id == item.id }) add(item)
+                                    }
+                                }
+                            }
+                        }
+                        val cardRadius = mainUiCardRadius.coerceIn(10f, 22f).dp
+                        val tileRadius = (mainUiCardRadius.coerceIn(10f, 22f) - 4f).coerceAtLeast(8f).dp
+                        val pagePad = 16.dp
+                        val isDark = AppTheme.colorScheme.surface.luminance() <= 0.5f
+                        val surfaceStep = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F4)
+                        val hairline = AppTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = if (mainUiCompactLayout) 4.dp else 8.dp)
-                                .clip(quickCorner)
-                                .background(
-                                    if (mainUiAccentGlow) {
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                AppTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                                AppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                                AppTheme.colorScheme.surface.copy(alpha = 0.30f),
-                                            )
-                                        )
-                                    } else {
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                AppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                                AppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                            )
-                                        )
-                                    }
-                                )
-                                .border(
-                                    width = 0.75.dp,
-                                    color = AppTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                    shape = quickCorner,
-                                )
-                                .padding(horizontal = 16.dp, vertical = if (mainUiCompactLayout) 12.dp else 16.dp),
+                                .padding(horizontal = pagePad),
+                            verticalArrangement = Arrangement.spacedBy(if (mainUiCompactLayout) 12.dp else 16.dp),
                         ) {
+                            // Quiet editorial masthead (no greeting headline, no uppercase tracked badge, no glow)
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    BeatWaveLogo(size = 34.dp)
-                                    Column {
-                                        Text(
-                                            text = "BEATWAVE",
-                                            style = AppTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 2.4.sp,
-                                            ),
-                                            color = AppTheme.colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = greetingText,
-                                            style = AppTheme.typography.headlineSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = AppTheme.colorScheme.onSurface,
-                                        )
+                                    BeatWaveLogo(size = 26.dp)
+                                    Text(
+                                        text = "Listen",
+                                        style = AppTheme.typography.headlineMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = (-0.5).sp,
+                                        ),
+                                        color = AppTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(
+                                        R.drawable.history to "wrapped",
+                                        R.drawable.restore to "settings/backup_restore",
+                                        R.drawable.settings to "settings",
+                                    ).forEach { (iconRes, route) ->
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(surfaceStep)
+                                                .border(0.75.dp, hairline, RoundedCornerShape(10.dp))
+                                                .clickable { navController.navigate(route) },
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(iconRes),
+                                                contentDescription = null,
+                                                tint = AppTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(if (mainUiCompactLayout) 10.dp else 14.dp))
-                            Row(
+
+                            // Featured Sleeve Hero (one bright element: the artwork itself)
+                            val featuredArt = heroSong?.thumbnailUrl ?: quickSongs.firstOrNull()?.thumbnail
+                            val featuredTitle = heroSong?.title ?: quickSongs.firstOrNull()?.title ?: "Pick up where you left off"
+                            val featuredArtist = heroSong?.artists?.joinToString { it.name }
+                                ?: quickSongs.firstOrNull()?.artists?.joinToString { it.name }
+                                ?: "BeatWave library"
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .height(if (mainUiCompactLayout) 156.dp else 188.dp)
+                                    .clip(RoundedCornerShape(cardRadius))
+                                    .background(surfaceStep)
+                                    .border(0.75.dp, hairline, RoundedCornerShape(cardRadius))
+                                    .clickable {
+                                        val first = quickSongs.firstOrNull()
+                                        if (heroSong != null) {
+                                            playerConnection?.togglePlayPause()
+                                        } else if (first != null) {
+                                            playerConnection?.playQueue(YouTubeQueue.radio(first.toMediaMetadata()))
+                                        } else {
+                                            navController.navigate("library")
+                                        }
+                                    },
                             ) {
-                                listOf(
-                                    Triple("Wrapped", R.drawable.history) { navController.navigate("wrapped") },
-                                    Triple("Library", R.drawable.library_music) { navController.navigate("library") },
-                                    Triple("History", R.drawable.history) { navController.navigate("history") },
-                                    Triple("Sync Data", R.drawable.restore) { navController.navigate("settings/backup_restore") },
-                                ).forEach { (label, iconRes, onTap) ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(AppTheme.colorScheme.surface.copy(alpha = 0.72f))
-                                            .border(
-                                                width = 0.75.dp,
-                                                color = AppTheme.colorScheme.outline.copy(alpha = 0.22f),
-                                                shape = CircleShape,
+                                if (!featuredArt.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = featuredArt,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Transparent,
+                                                0.45f to Color.Black.copy(alpha = 0.25f),
+                                                1.0f to Color.Black.copy(alpha = 0.78f),
                                             )
-                                            .clickable { onTap() }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(iconRes),
-                                            contentDescription = null,
-                                            tint = AppTheme.colorScheme.primary,
-                                            modifier = Modifier.size(15.dp),
+                                        ),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                        Text(
+                                            text = if (heroSong != null && heroPlaying) "Now playing" else "Featured",
+                                            style = AppTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = Color.White.copy(alpha = 0.78f),
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = featuredTitle,
+                                            style = AppTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = label,
-                                            style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                            color = AppTheme.colorScheme.onSurface,
+                                            text = featuredArtist,
+                                            style = AppTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.78f),
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(if (heroSong != null && heroPlaying) R.drawable.pause else R.drawable.play),
+                                            contentDescription = null,
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
                             }
+
+                            // 2x3 Quick Play Grid (compact horizontal tiles, distinct from Convx)
+                            if (quickSongs.size >= 2) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    quickSongs.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            pair.forEach { song ->
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(52.dp)
+                                                        .clip(RoundedCornerShape(tileRadius))
+                                                        .background(surfaceStep)
+                                                        .border(0.75.dp, hairline, RoundedCornerShape(tileRadius))
+                                                        .clickable {
+                                                            playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                                        }
+                                                        .padding(end = 10.dp),
+                                                ) {
+                                                    AsyncImage(
+                                                        model = song.thumbnail,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .size(52.dp)
+                                                            .clip(RoundedCornerShape(topStart = tileRadius, bottomStart = tileRadius)),
+                                                    )
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Text(
+                                                        text = song.title,
+                                                        style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                                        color = AppTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                            }
+                                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Quiet hairline separating BeatWave hero block from shelves below
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.75.dp)
+                                    .background(hairline),
+                            )
                         }
                     }
 

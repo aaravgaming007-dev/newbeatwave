@@ -586,6 +586,9 @@ enum class PlayerArtworkStyle {
     CARD,
     VINYL,
     CLOVER,
+    SLEEVE_MINIMAL,
+    VINYL_STUDIO,
+    EDITORIAL,
 }
 
 val PlayerArtworkStyleKey = stringPreferencesKey("playerArtworkStyle")
@@ -697,6 +700,10 @@ val MainUiAccentGlowEnabledKey = booleanPreferencesKey("mainUiAccentGlowEnabled"
 val ManualSkipCrossfadeEnabledKey = booleanPreferencesKey("manualSkipCrossfadeEnabled")
 /** Duration (seconds) for manual skip crossfade (1..6s). */
 val ManualSkipCrossfadeDurationKey = floatPreferencesKey("manualSkipCrossfadeDuration")
+/** BeatWave Supabase backend connection settings (user/admin configured, never hardcoded). */
+val BeatWaveSupabaseUrlKey = stringPreferencesKey("beatwaveSupabaseUrl")
+val BeatWaveSupabaseAnonKeyKey = stringPreferencesKey("beatwaveSupabaseAnonKey")
+val BeatWaveCloudSyncEnabledKey = booleanPreferencesKey("beatwaveCloudSyncEnabled")
 val SideBarCollapsedKey = booleanPreferencesKey("sideBarCollapsed")
 val PlayerLayoutOrderKey = stringPreferencesKey("playerLayoutOrder")
 val PlayerLayoutHiddenSlotsKey = stringPreferencesKey("playerLayoutHiddenSlots")

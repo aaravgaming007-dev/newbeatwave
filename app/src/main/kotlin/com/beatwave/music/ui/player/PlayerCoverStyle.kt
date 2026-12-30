@@ -107,10 +107,66 @@ internal object CloverCoverStyle : PlayerCoverStyle {
     override fun Decoration(modifier: Modifier) = Unit
 }
 
+private object SleeveMinimalCoverStyle : PlayerCoverStyle {
+    override val morph = CoverMorph.SHARED
+    override val spins = false
+    override val artSpinsWithShape = false
+    @Composable
+    override fun shape(cornerRadius: Dp): Shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+
+    @Composable
+    override fun Decoration(modifier: Modifier) = Unit
+}
+
+private object VinylStudioCoverStyle : PlayerCoverStyle {
+    override val morph = CoverMorph.DISSOLVE
+    override val spins = true
+    override val artSpinsWithShape = true
+    @Composable
+    override fun shape(cornerRadius: Dp): Shape = CircleShape
+
+    @Composable
+    override fun Decoration(modifier: Modifier) = androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension / 2f
+        drawCircle(
+            color = Color(0xFF141416).copy(alpha = 0.88f),
+            radius = r * 0.72f,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.56f),
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.14f),
+            radius = r * 0.54f,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+        )
+        drawCircle(Color(0xFF0A0A0C), radius = r * 0.08f)
+    }
+}
+
+private object EditorialCoverStyle : PlayerCoverStyle {
+    override val morph = CoverMorph.SHARED
+    override val spins = false
+    override val artSpinsWithShape = false
+    @Composable
+    override fun shape(cornerRadius: Dp): Shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+
+    @Composable
+    override fun Decoration(modifier: Modifier) = androidx.compose.foundation.Canvas(modifier) {
+        val stroke = 1.dp.toPx()
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.18f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+        )
+    }
+}
+
 internal fun PlayerArtworkStyle.coverStyle(): PlayerCoverStyle = when (this) {
     PlayerArtworkStyle.CARD -> CardCoverStyle
     PlayerArtworkStyle.VINYL -> VinylCoverStyle
     PlayerArtworkStyle.CLOVER -> CloverCoverStyle
+    PlayerArtworkStyle.SLEEVE_MINIMAL -> SleeveMinimalCoverStyle
+    PlayerArtworkStyle.VINYL_STUDIO -> VinylStudioCoverStyle
+    PlayerArtworkStyle.EDITORIAL -> EditorialCoverStyle
 }
 
 /** Joins the cover to the page header only for styles that travel; the others dissolve in place. */
