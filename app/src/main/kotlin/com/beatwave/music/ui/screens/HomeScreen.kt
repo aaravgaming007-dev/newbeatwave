@@ -597,13 +597,16 @@ fun HomeScreen(
                         val heroSong = mediaMetadataState.value
                         val heroPlaying = isPlayingState.value
                         val quickSongs = remember(homePage) {
-                            buildList {
-                                homePage?.sections.orEmpty().forEach { section ->
-                                    section.items.filterIsInstance<SongItem>().forEach { item ->
-                                        if (size < 6 && none { it.id == item.id }) add(item)
+                            val collected = mutableListOf<SongItem>()
+                            val seenIds = mutableSetOf<String>()
+                            homePage?.sections.orEmpty().forEach { section ->
+                                section.items.filterIsInstance<SongItem>().forEach { songItem ->
+                                    if (collected.size < 6 && seenIds.add(songItem.id)) {
+                                        collected.add(songItem)
                                     }
                                 }
                             }
+                            collected
                         }
                         val cardRadius = mainUiCardRadius.coerceIn(10f, 22f).dp
                         val tileRadius = (mainUiCardRadius.coerceIn(10f, 22f) - 4f).coerceAtLeast(8f).dp
