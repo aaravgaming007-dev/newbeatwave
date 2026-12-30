@@ -105,6 +105,7 @@ import com.beatwave.music.ui.screens.recognition.RecognitionHistoryScreen
 import com.beatwave.music.ui.screens.settings.ModuleSourceScreen
 import com.beatwave.music.ui.screens.settings.ModuleDetailScreen
 import com.beatwave.music.ui.screens.settings.UpdateSettings
+import com.beatwave.music.ui.screens.settings.SuggestionScreen
 import com.beatwave.music.ui.screens.wrapped.WrappedScreen
 import com.beatwave.music.core.updater.UpdateScreen
 import com.beatwave.music.core.changelog.ChangelogScreen
@@ -707,6 +708,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
     sharedComposable("admin_panel") {
         AdminPanelScreen(navController)
+    }
+    sharedComposable("settings/suggestions") {
+        SuggestionScreen(navController)
     }
 
     sharedComposable("ambient_mode") {

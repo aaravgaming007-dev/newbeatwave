@@ -5,6 +5,6 @@
 
 package com.beatwave.music.constants
 
-const val DonationUpiId = "cosmictaser@okicici"
-const val DonationUpiUri = "upi://pay?pa=cosmictaser%40okicici&pn=CosmicTaser&cu=INR"
+const val DonationUpiId = "akshanshsinha67@axl"
+const val DonationUpiUri = "upi://pay?pa=akshanshsinha67%40axl&pn=BeatWave&cu=INR"
 const val DonationKofiUrl = "https://ko-fi.com/cosmictaser"
