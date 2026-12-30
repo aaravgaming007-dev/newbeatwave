@@ -254,6 +254,8 @@ object SettingsHubs {
             SettingsLinkGroup(
                 null,
                 listOf(
+                    SettingsLink("BeatWave Wrapped", R.drawable.history, { systemPurple }, route("wrapped"), "Your listening stats story & top songs"),
+                    SettingsLink("Sync Old BeatWave Data", R.drawable.restore, { systemBlue }, route("settings/backup_restore"), "Import old backups, playlists & history"),
                     SettingsLink("Crash report", R.drawable.bug_report, { systemRed }, route("settings/help/crash_logs"), "View or share the latest crash"),
                     SettingsLink("Playback logs", R.drawable.bug_report, { systemOrange }, route("settings/content/advanced"), "Troubleshoot playback", "logs client probe"),
                     SettingsLink("Changelog", R.drawable.network_update, { systemBlue }, route("settings/changelog"), "What's new"),

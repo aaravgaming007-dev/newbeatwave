@@ -214,6 +214,23 @@ class CrossfadeController(
         if (phase != Phase.IDLE) bail()
     }
 
+    /** Starts an immediate dual-player crossfade to the next queued track on manual skip. */
+    fun triggerManualCrossfade(fadeDurationMs: Long): Boolean {
+        if (!allowed()) return false
+        if (phase != Phase.IDLE) {
+            bail()
+            return false
+        }
+        val current = active()
+        if (!current.isPlaying || !current.hasNextMediaItem()) return false
+        val clampedFade = fadeDurationMs.coerceIn(500L, 12_000L)
+        return begin(
+            fade = clampedFade,
+            endMs = current.currentPosition + clampedFade,
+            smart = false,
+        )
+    }
+
     private fun tick() {
         if (!allowed()) {
             if (phase != Phase.IDLE) finish()

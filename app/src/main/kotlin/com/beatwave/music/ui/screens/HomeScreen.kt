@@ -43,6 +43,13 @@ import com.beatwave.music.constants.GridCardArtShape
 import com.beatwave.music.ui.component.shapes.ContinuousRoundedRectangle
 import com.beatwave.music.ui.component.LocalItemPrefs
 import com.beatwave.music.ui.component.BlurredBackdropImage
+import com.beatwave.music.ui.component.BeatWaveLogo
+import com.beatwave.music.constants.MainUiAccentGlowEnabledKey
+import com.beatwave.music.constants.MainUiCardRadiusDpKey
+import com.beatwave.music.constants.MainUiCompactLayoutKey
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.res.painterResource
+import java.util.Calendar
 import com.beatwave.music.ui.component.flipAndMultiply
 import com.beatwave.music.ui.utils.rememberGridSpacing
 import androidx.compose.foundation.layout.Box
@@ -556,12 +563,23 @@ fun HomeScreen(
                     isScrolling = remember(lazylistState) { { lazylistState.isScrollInProgress } },
                 )
 
+                val (mainUiCardRadius) = rememberPreference(MainUiCardRadiusDpKey, defaultValue = 16f)
+                val (mainUiCompactLayout) = rememberPreference(MainUiCompactLayoutKey, defaultValue = false)
+                val (mainUiAccentGlow) = rememberPreference(MainUiAccentGlowEnabledKey, defaultValue = true)
+                val greetingText = remember {
+                    when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+                        in 5..11 -> "Good morning"
+                        in 12..16 -> "Good afternoon"
+                        in 17..21 -> "Good evening"
+                        else -> "Late night vibes"
+                    }
+                }
+                val quickCorner = RoundedCornerShape(mainUiCardRadius.coerceIn(8f, 28f).dp)
+
                 LazyColumn(
                     state = lazylistState,
                     modifier = Modifier.nestedScroll(feedScrollTracker),
-                    // Sections had nothing but NavigationTitle's own 12dp padding
-                    // between them — ran into each other, felt cramped.
-                    verticalArrangement = Arrangement.spacedBy(AppPage.ItemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(if (mainUiCompactLayout) 12.dp else AppPage.ItemSpacing),
                     contentPadding = run {
                         val ins = LocalPlayerAwareWindowInsets.current.asPaddingValues()
                         val dir = LocalLayoutDirection.current
@@ -573,6 +591,112 @@ fun HomeScreen(
                         )
                     },
                 ) {
+                    // Distinct BeatWave hero greeting header + quick-action pills
+                    item(key = "beatwave_home_header", contentType = "beatwave_home_header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = if (mainUiCompactLayout) 4.dp else 8.dp)
+                                .clip(quickCorner)
+                                .background(
+                                    if (mainUiAccentGlow) {
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                AppTheme.colorScheme.primary.copy(alpha = 0.20f),
+                                                AppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                AppTheme.colorScheme.surface.copy(alpha = 0.30f),
+                                            )
+                                        )
+                                    } else {
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                AppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                AppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            )
+                                        )
+                                    }
+                                )
+                                .border(
+                                    width = 0.75.dp,
+                                    color = AppTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                    shape = quickCorner,
+                                )
+                                .padding(horizontal = 16.dp, vertical = if (mainUiCompactLayout) 12.dp else 16.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    BeatWaveLogo(size = 34.dp)
+                                    Column {
+                                        Text(
+                                            text = "BEATWAVE",
+                                            style = AppTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 2.4.sp,
+                                            ),
+                                            color = AppTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = greetingText,
+                                            style = AppTheme.typography.headlineSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = AppTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(if (mainUiCompactLayout) 10.dp else 14.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    Triple("Wrapped", R.drawable.history) { navController.navigate("wrapped") },
+                                    Triple("Library", R.drawable.library_music) { navController.navigate("library") },
+                                    Triple("History", R.drawable.history) { navController.navigate("history") },
+                                    Triple("Sync Data", R.drawable.restore) { navController.navigate("settings/backup_restore") },
+                                ).forEach { (label, iconRes, onTap) ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(AppTheme.colorScheme.surface.copy(alpha = 0.72f))
+                                            .border(
+                                                width = 0.75.dp,
+                                                color = AppTheme.colorScheme.outline.copy(alpha = 0.22f),
+                                                shape = CircleShape,
+                                            )
+                                            .clickable { onTap() }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = null,
+                                            tint = AppTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = AppTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Apple Music's "Transfer music" card, pointed at our one import path:
                     // signing in to YouTube Music. Gone for good once dismissed or signed in.
                     if (

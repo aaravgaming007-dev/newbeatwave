@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -111,20 +112,61 @@ fun AboutScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 32.dp),
+                .padding(vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Official full-color BeatWave logo with soft ambient glow
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(bottom = 16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(104.dp)
+                        .background(
+                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                colors = listOf(
+                                    AppTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                    androidx.compose.ui.graphics.Color.Transparent,
+                                )
+                            ),
+                            shape = CircleShape,
+                        )
+                )
+                Image(
+                    painter = painterResource(R.drawable.beatwave_logo),
+                    contentDescription = "BeatWave Logo",
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .border(
+                            width = 1.5.dp,
+                            color = AppTheme.colorScheme.primary.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(22.dp),
+                        ),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+
             Text(
-                text = stringResource(R.string.beatwave_title),
+                text = "BeatWave",
                 style = AppTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 48.sp,
-                    letterSpacing = 2.sp
+                    fontSize = 42.sp,
+                    letterSpacing = 1.sp
                 ),
                 color = AppTheme.colorScheme.onSurface
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "SOUND IN MOTION",
+                style = AppTheme.typography.labelSmall.copy(letterSpacing = 3.sp),
+                color = AppTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier
@@ -140,8 +182,10 @@ fun AboutScreen(
                 Image(
                     painter = painterResource(R.drawable.beatwave_logo),
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    colorFilter = ColorFilter.tint(AppTheme.colorScheme.primary)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(5.dp)),
+                    contentScale = ContentScale.Crop,
                 )
 
                 Text(
@@ -162,7 +206,7 @@ fun AboutScreen(
                     description = { Text(stringResource(R.string.app_developer), color = AppTheme.colorScheme.primary) },
                     tintIcon = false,
                     iconShape = cookieShape,
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/cosmictaserdev-creator") }
+                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/vortexapps67") }
                 )
             )
         )
@@ -176,13 +220,13 @@ fun AboutScreen(
                     icon = rememberVectorPainter(SfSymbols.Monochrome.SFChevronLeftForwardslashChevronRight),
                     title = { Text(stringResource(R.string.github_repository)) },
                     description = { Text(stringResource(R.string.view_source_code)) },
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/cosmictaserdev-creator/BeatWave") }
+                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/beatlabs790/BeatWave") }
                 ),
                 IosSettingsItem(
                     icon = rememberVectorPainter(SfSymbols.Monochrome.SFEllipsisBubble),
                     title = { Text(stringResource(R.string.discord_channel)) },
                     description = { Text(stringResource(R.string.join_discord)) },
-                    onClick = { uriHandler.safeOpenUri(context, "https://discord.gg/Ejeb4cmzfd") }
+                    onClick = { uriHandler.safeOpenUri(context, "https://discord.gg/spbuDTePSR") }
                 )
             )
         )
@@ -200,10 +244,10 @@ fun AboutScreen(
                     onClick = { uriHandler.safeOpenUri(context, DonationUpiUri) }
                 ),
                 IosSettingsItem(
-                    icon = rememberVectorPainter(SfSymbols.Monochrome.SFHeart),
-                    title = { Text(stringResource(R.string.support_kofi)) },
-                    description = { Text(stringResource(R.string.support_kofi_desc)) },
-                    onClick = { uriHandler.safeOpenUri(context, DonationKofiUrl) }
+                    icon = rememberVectorPainter(SfSymbols.Monochrome.SFTextDocument),
+                    title = { Text("The Story Of BeatWave — The Book") },
+                    description = { Text("https://beatwavebook.vercel.app") },
+                    onClick = { uriHandler.safeOpenUri(context, "https://beatwavebook.vercel.app") }
                 ),
             )
         )
@@ -227,7 +271,7 @@ fun AboutScreen(
                     icon = rememberVectorPainter(SfSymbols.Monochrome.SFTextDocument),
                     title = { Text(stringResource(R.string.license)) },
                     description = { Text("GPL-3.0 • Free Open Source Software") },
-                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/cosmictaserdev-creator/BeatWave/blob/main/LICENSE") }
+                    onClick = { uriHandler.safeOpenUri(context, "https://github.com/beatlabs790/BeatWave/blob/main/LICENSE") }
                 ),
             )
         )

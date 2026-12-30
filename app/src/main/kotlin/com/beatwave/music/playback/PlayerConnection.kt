@@ -685,6 +685,11 @@ class PlayerConnection(
                     "shuffle=${player.shuffleModeEnabled} hasNext=${player.hasNextMediaItem()} " +
                     "nextIndex=${player.nextMediaItemIndex}"
             )
+            if (service.skipToNextWithCrossfade()) {
+                Timber.tag(TAG).d("SKIP_DEBUG manual skip crossfade triggered")
+                onSkipNext?.invoke()
+                return
+            }
             player.seekToNext()
             Timber.tag(TAG).d(
                 "SKIP_DEBUG seekToNext() returned: afterIndex=${player.currentMediaItemIndex} " +

@@ -33,6 +33,8 @@ import com.beatwave.music.constants.AutoDjMixingEnabledKey
 import com.beatwave.music.constants.CreativeTransitionsEnabledKey
 import com.beatwave.music.constants.CrossfadeDurationKey
 import com.beatwave.music.constants.CrossfadeEnabledKey
+import com.beatwave.music.constants.ManualSkipCrossfadeDurationKey
+import com.beatwave.music.constants.ManualSkipCrossfadeEnabledKey
 import com.beatwave.music.constants.BitPerfectKey
 import com.beatwave.music.constants.DjReverbTypeKey
 import com.beatwave.music.constants.DjDelayTypeKey
@@ -72,6 +74,8 @@ private const val MaxFadeSeconds = 12f
 @Composable
 fun SongTransitionsScreen(navController: NavController) {
     val (enabled, onEnabledChange) = rememberPreference(CrossfadeEnabledKey, defaultValue = false)
+    val (manualSkipCrossfade, onManualSkipCrossfadeChange) = rememberPreference(ManualSkipCrossfadeEnabledKey, defaultValue = true)
+    val (manualSkipDuration, onManualSkipDurationChange) = rememberPreference(ManualSkipCrossfadeDurationKey, defaultValue = 2.5f)
     val (autoMix, onAutoMixChange) = rememberPreference(AutoDjMixingEnabledKey, defaultValue = false)
     val (duration, onDurationChange) = rememberPreference(CrossfadeDurationKey, defaultValue = 5f)
     val (creative, onCreativeChange) = rememberPreference(CreativeTransitionsEnabledKey, defaultValue = false)
@@ -224,6 +228,48 @@ fun SongTransitionsScreen(navController: NavController) {
                 )
                 Footnote(stringResource(R.string.song_transitions_desc))
                 if (bitPerfect) Footnote(stringResource(R.string.dj_bit_perfect_note))
+
+                Spacer(Modifier.height(16.dp))
+                IosSettingsGroup(
+                    title = "Manual Skip Crossfade",
+                    items = listOf(
+                        IosSettingsItem(
+                            icon = painterResource(R.drawable.ic_queue_crossfade),
+                            title = { Text("Crossfade when skipping") },
+                            description = { Text("Smoothly blends into the next song when you tap Next") },
+                            enabled = !bitPerfect,
+                            trailingContent = {
+                                Switch(
+                                    checked = manualSkipCrossfade && !bitPerfect,
+                                    onCheckedChange = onManualSkipCrossfadeChange,
+                                    enabled = !bitPerfect,
+                                )
+                            },
+                            onClick = if (!bitPerfect) {
+                                { onManualSkipCrossfadeChange(!manualSkipCrossfade) }
+                            } else null,
+                        ),
+                    ),
+                )
+                if (manualSkipCrossfade && !bitPerfect) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Skip fade duration", style = AppTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                "${"%.1f".format(manualSkipDuration.coerceIn(1f, 6f))}s",
+                                style = AppTheme.typography.bodyMedium,
+                                color = AppTheme.colorScheme.secondary,
+                            )
+                        }
+                        Slider(
+                            value = manualSkipDuration.coerceIn(1f, 6f),
+                            onValueChange = onManualSkipDurationChange,
+                            valueRange = 1f..6f,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
 
                 Spacer(Modifier.height(8.dp))
                 IosSettingsGroup(

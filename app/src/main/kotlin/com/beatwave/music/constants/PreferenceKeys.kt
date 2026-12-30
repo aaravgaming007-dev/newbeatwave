@@ -693,6 +693,10 @@ val MainUiReduceMotionKey = booleanPreferencesKey("mainUiReduceMotion")
 val MainUiNavBarMarginDpKey = floatPreferencesKey("mainUiNavBarMarginDp")
 /** Main UI customization: subtle accent glow behind hero/active surfaces. */
 val MainUiAccentGlowEnabledKey = booleanPreferencesKey("mainUiAccentGlowEnabled")
+/** Smoothly crossfade to the next song when the user taps Next / skips manually. */
+val ManualSkipCrossfadeEnabledKey = booleanPreferencesKey("manualSkipCrossfadeEnabled")
+/** Duration (seconds) for manual skip crossfade (1..6s). */
+val ManualSkipCrossfadeDurationKey = floatPreferencesKey("manualSkipCrossfadeDuration")
 val SideBarCollapsedKey = booleanPreferencesKey("sideBarCollapsed")
 val PlayerLayoutOrderKey = stringPreferencesKey("playerLayoutOrder")
 val PlayerLayoutHiddenSlotsKey = stringPreferencesKey("playerLayoutHiddenSlots")
@@ -821,6 +825,9 @@ enum class LyricsAnimationStyle {
 
     /** Lines on a tilted plane that recedes into a starfield, like an opening crawl. */
     STAR_CRAWL,
+
+    /** Barrel/fisheye lens distortion: active center line zooms crisp while outer lines bend & fade. */
+    FISHEYE,
 }
 
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")

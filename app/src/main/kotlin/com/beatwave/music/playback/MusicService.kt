@@ -156,6 +156,8 @@ import com.beatwave.music.constants.PersistentShuffleAcrossQueuesKey
 import com.beatwave.music.constants.PlayerVolumeKey
 import com.beatwave.music.constants.RememberShuffleAndRepeatKey
 import com.beatwave.music.constants.RepeatModeKey
+import com.beatwave.music.constants.ManualSkipCrossfadeDurationKey
+import com.beatwave.music.constants.ManualSkipCrossfadeEnabledKey
 import com.beatwave.music.constants.ResumeOnBluetoothConnectKey
 import com.beatwave.music.constants.ScrobbleDelayPercentKey
 import com.beatwave.music.constants.ScrobbleDelaySecondsKey
@@ -411,6 +413,10 @@ class MusicService :
     private var cachedSkipSilence = false
     private var cachedSkipSilenceInstant = false
     private var cachedBitPerfect = false
+    @Volatile
+    private var cachedManualSkipCrossfade: Boolean = true
+    @Volatile
+    private var cachedManualSkipCrossfadeDurationSec: Float = 2.5f
     private var cachedOffloadEnabled = false
     private var cachedSpatialAudio = false
     private var cachedVocalSuppression = 0f
@@ -719,6 +725,8 @@ class MusicService :
         scope.launch {
             dataStore.data.collect { prefs ->
                 cachedRepeatMode = prefs[RepeatModeKey] ?: REPEAT_MODE_OFF
+                cachedManualSkipCrossfade = prefs[ManualSkipCrossfadeEnabledKey] ?: true
+                cachedManualSkipCrossfadeDurationSec = prefs[ManualSkipCrossfadeDurationKey] ?: 2.5f
                 cachedAutoLoadMore = prefs[AutoLoadMoreKey] ?: true
                 cachedDisableLoadMoreWhenRepeatAll = prefs[DisableLoadMoreWhenRepeatAllKey] ?: false
                 cachedPersistentQueue = prefs[PersistentQueueKey] ?: true
@@ -4288,6 +4296,13 @@ class MusicService :
      * Swaps the session player, audio focus, listeners, and notification onto
      * the incoming player and releases the old one.
      */
+    /** Attempts a smooth dual-player crossfade on manual Next skip; returns true if started. */
+    fun skipToNextWithCrossfade(): Boolean {
+        if (!cachedManualSkipCrossfade || cachedBitPerfect) return false
+        val fadeMs = (cachedManualSkipCrossfadeDurationSec.coerceIn(1f, 6f) * 1000f).toLong()
+        return crossfade?.triggerManualCrossfade(fadeMs) == true
+    }
+
     private fun adoptPlayer(outgoing: ExoPlayer, incoming: ExoPlayer, fadeMs: Long) {
         outgoing.removeListener(this@MusicService)
         outgoing.removeListener(sleepTimer)

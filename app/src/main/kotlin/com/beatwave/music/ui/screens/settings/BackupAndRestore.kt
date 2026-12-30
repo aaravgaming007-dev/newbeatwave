@@ -129,6 +129,37 @@ fun BackupAndRestore(
         horizontalPadding = 16.dp,
     ) {
         IosSettingsGroup(
+            title = "Sync Old BeatWave Data",
+            items = listOf(
+                IosSettingsItem(
+                    title = { Text("Restore old BeatWave backup") },
+                    description = { Text("Bring playlists, liked songs, history & settings from an older BeatWave .backup file") },
+                    icon = painterResource(R.drawable.restore),
+                    onClick = {
+                        restoreLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                    },
+                ),
+                IosSettingsItem(
+                    title = { Text("Sync YouTube Music account") },
+                    description = { Text("Re-sync your playlists, liked music, and library from YouTube Music") },
+                    icon = painterResource(R.drawable.sync),
+                    onClick = {
+                        navController.navigate("login")
+                    },
+                ),
+                IosSettingsItem(
+                    title = { Text("Sync Spotify library") },
+                    description = { Text("Import liked songs and playlists from Spotify") },
+                    icon = painterResource(R.drawable.spotify),
+                    onClick = {
+                        navController.navigate("settings/spotify")
+                    },
+                ),
+            )
+        )
+        Spacer(modifier = Modifier.padding(top = 20.dp))
+        IosSettingsGroup(
+            title = "Backup & Import",
             items = listOf(
                 IosSettingsItem(
                     title = { Text(stringResource(R.string.action_backup)) },

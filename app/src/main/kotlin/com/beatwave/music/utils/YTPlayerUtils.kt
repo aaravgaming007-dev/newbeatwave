@@ -860,6 +860,12 @@ object YTPlayerUtils {
         var streamExpiresInSeconds: Int? = null
         var streamPlayerResponse: PlayerResponse? = null
         var retryMainPlayerResponse: PlayerResponse? = if (usedAgeRestrictedClient != null) mainPlayerResponse else null
+        // Keep the best resolved direct stream even if the strict HEAD/Range probe rejects it
+        // (some ISPs, proxies, or YouTube CDN edges return 200/403 on synthetic probes while ExoPlayer plays fine).
+        var bestUnprobedFormat: PlayerResponse.StreamingData.Format? = null
+        var bestUnprobedUrl: String? = null
+        var bestUnprobedExpiry: Int? = null
+        var bestUnprobedResponse: PlayerResponse? = null
 
         val currentStatus = mainPlayerResponse.playabilityStatus.status
         val isAgeRestricted = isAgeRestrictedStatus(currentStatus)
@@ -979,6 +985,14 @@ object YTPlayerUtils {
                     streamExpiresInSeconds = DEFAULT_STREAM_EXPIRY_SECONDS
                 }
 
+                // Save first resolved audio URL as an un-probed fallback before running strict probes.
+                if (bestUnprobedUrl == null && !streamUrl.isNullOrBlank()) {
+                    bestUnprobedFormat = candidate
+                    bestUnprobedUrl = streamUrl
+                    bestUnprobedExpiry = streamExpiresInSeconds
+                    bestUnprobedResponse = streamPlayerResponse
+                }
+
                 Timber.tag(logTag).d("Stream expires in: $streamExpiresInSeconds seconds")
 
                 val urlHost = try { java.net.URL(streamUrl).host } catch (e: Exception) { "unknown" }
@@ -1032,6 +1046,18 @@ object YTPlayerUtils {
                 PlaybackLogManager.log(PlaybackLogLevel.WARNING, "Client failed: ${client.clientName}", "$status: $reason")
                 
             }
+        }
+
+        val fallbackFormat = bestUnprobedFormat
+        val fallbackUrl = bestUnprobedUrl
+        val fallbackResponse = bestUnprobedResponse
+        if ((format == null || streamUrl == null) && fallbackFormat != null && fallbackUrl != null && fallbackResponse != null) {
+            Timber.tag(logTag).w("All stream probes failed; falling back to best resolved un-probed stream for videoId=$videoId")
+            PlaybackLogManager.log(PlaybackLogLevel.WARNING, "Using un-probed stream fallback", "itag=${fallbackFormat.itag}")
+            format = fallbackFormat
+            streamUrl = fallbackUrl
+            streamExpiresInSeconds = bestUnprobedExpiry ?: DEFAULT_STREAM_EXPIRY_SECONDS
+            streamPlayerResponse = fallbackResponse
         }
 
         if (streamPlayerResponse == null) {

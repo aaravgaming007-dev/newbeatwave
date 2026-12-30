@@ -154,6 +154,8 @@ object PresetKeys {
         MainUiReduceMotionKey,
         MainUiNavBarMarginDpKey,
         MainUiAccentGlowEnabledKey,
+        ManualSkipCrossfadeEnabledKey,
+        ManualSkipCrossfadeDurationKey,
     )
 
     val BACKGROUND: List<Preferences.Key<*>> = listOf(
@@ -313,6 +315,8 @@ val presetKeyTypes: Map<String, PrefType> = mapOf(
         "mainUiReduceMotion" to PrefType.BOOL,
         "mainUiNavBarMarginDp" to PrefType.FLOAT,
         "mainUiAccentGlowEnabled" to PrefType.BOOL,
+        "manualSkipCrossfadeEnabled" to PrefType.BOOL,
+        "manualSkipCrossfadeDuration" to PrefType.FLOAT,
         "homeBackgroundEnabled" to PrefType.BOOL,
         "homeBackgroundPath" to PrefType.STRING,
         "homeBackgroundBlur" to PrefType.FLOAT,
