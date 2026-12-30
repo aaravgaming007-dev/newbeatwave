@@ -73,6 +73,7 @@ class CrossfadeController(
     private var fadeEndMs = 0L
 
     private var smartFadeActive = false
+    private var manualFadeActive = false
 
     private var incomingCueTimeMs: Long = 0L
 
@@ -228,6 +229,7 @@ class CrossfadeController(
             fade = clampedFade,
             endMs = current.currentPosition + clampedFade,
             smart = false,
+            manual = true,
         )
     }
 
@@ -436,6 +438,7 @@ class CrossfadeController(
         cueTimeMs: Long = 0L,
         playbackRate: Double = 1.0,
         renderStyle: Render = Render(),
+        manual: Boolean = false,
     ): Boolean {
         endTail()
         val out = active()
@@ -454,6 +457,7 @@ class CrossfadeController(
         fadeMs = fade
         fadeEndMs = endMs
         smartFadeActive = smart
+        manualFadeActive = manual
         incomingCueTimeMs = cueTimeMs.coerceAtLeast(0L)
         val requestedRate = djPlan?.takeIf { it.tier != DjMixTier.PLAIN_CROSSFADE }
             ?.incomingSpeedAdjustment?.toDouble() ?: playbackRate
@@ -562,10 +566,10 @@ class CrossfadeController(
         djEngine?.driveTransitionEffects(outgoingPlayer, incomingPlayer, fadeProgress)
         recoverTempo(incomingPlayer, fadeProgress)
 
-        val settingSwitchedOff = if (smartFadeActive) {
-            !AppSettings.smartFadeEnabled.value
-        } else {
-            configuredFadeMs() <= 0L
+        val settingSwitchedOff = when {
+            manualFadeActive -> false
+            smartFadeActive -> !AppSettings.smartFadeEnabled.value
+            else -> configuredFadeMs() <= 0L
         }
         val done = fadeProgress >= 1f ||
             outgoingPlayer.playbackState == Player.STATE_ENDED ||
@@ -651,7 +655,11 @@ class CrossfadeController(
     }
 
     private fun stillWorthFading(): Boolean {
-        val stillOn = if (smartFadeActive) AppSettings.smartFadeEnabled.value else configuredFadeMs() > 0L
+        val stillOn = when {
+            manualFadeActive -> true
+            smartFadeActive -> AppSettings.smartFadeEnabled.value
+            else -> configuredFadeMs() > 0L
+        }
         return stillOn && (outgoing ?: active()).hasNextMediaItem()
     }
 

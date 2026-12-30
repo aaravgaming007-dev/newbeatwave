@@ -119,11 +119,20 @@ class BackupRestoreViewModel(
 
                 check(stagedFiles.isNotEmpty()) { "Backup archive contains no supported files" }
                 val settingsFile = appContext.filesDir.resolve("datastore").resolve(SETTINGS_FILENAME)
-                stagedFiles[settingsFile.canonicalFile]?.let {
-                    BackupArchiveStagedSettingsValidator.validate(it.stagedFile)
+                stagedFiles[settingsFile.canonicalFile]?.let { stagedSettings ->
+                    runCatching {
+                        BackupArchiveStagedSettingsValidator.validate(stagedSettings.stagedFile)
+                    }.onFailure { err ->
+                        // Older BeatWave backups may contain legacy DataStore proto keys or format;
+                        // skip incompatible settings instead of aborting the whole database restore.
+                        Timber.tag("RESTORE").w(err, "Skipping incompatible settings file in backup")
+                        stagedSettings.stagedFile.delete()
+                        stagedFiles.remove(settingsFile.canonicalFile)
+                    }
                 }
                 stagedFiles.values.firstOrNull { it.destinationFile.canonicalFile == databaseFile.canonicalFile }
                     ?.let { validateStagedDatabase(appContext, it.stagedFile) }
+                check(stagedFiles.isNotEmpty()) { "No compatible database or settings entries found in backup" }
 
                 if (stagedFiles.values.any { it.destinationFile.canonicalFile == databaseFile.canonicalFile }) {
                     appContext.stopService(Intent(appContext, MusicService::class.java))
@@ -221,23 +230,29 @@ class BackupRestoreViewModel(
         } finally {
             source.close()
         }
-        require(sourceVersion in 1..INTERNAL_DATABASE_VERSION) {
-            "Unsupported backup database version: $sourceVersion"
+        require(sourceVersion > 0) {
+            "Invalid backup database version: $sourceVersion"
         }
 
-        val stagedDatabase = InternalDatabase.newInstance(
-            context = context,
-            databaseName = stagedFile.name,
-            allowDestructiveMigrationOnDowngrade = false,
-        )
-        try {
-            val migratedVersion = stagedDatabase.openHelper.writableDatabase.version
-            check(migratedVersion == INTERNAL_DATABASE_VERSION) {
-                "Backup database did not migrate to version $INTERNAL_DATABASE_VERSION"
+        if (sourceVersion <= INTERNAL_DATABASE_VERSION) {
+            val stagedDatabase = InternalDatabase.newInstance(
+                context = context,
+                databaseName = stagedFile.name,
+                allowDestructiveMigrationOnDowngrade = false,
+            )
+            try {
+                val migratedVersion = stagedDatabase.openHelper.writableDatabase.version
+                check(migratedVersion == INTERNAL_DATABASE_VERSION) {
+                    "Backup database did not migrate to version $INTERNAL_DATABASE_VERSION"
+                }
+                runBlocking(Dispatchers.IO) { stagedDatabase.checkpoint() }
+            } finally {
+                stagedDatabase.close()
             }
-            runBlocking(Dispatchers.IO) { stagedDatabase.checkpoint() }
-        } finally {
-            stagedDatabase.close()
+        } else {
+            // Backup comes from a newer BeatWave DB version (e.g. old BeatWave 6.x); verify it is readable SQLite
+            // and let Room handle migration/fallback cleanly on restart rather than blocking the user.
+            Timber.tag("RESTORE").w("Backup DB version $sourceVersion > current $INTERNAL_DATABASE_VERSION; accepting readable SQLite")
         }
     }
 

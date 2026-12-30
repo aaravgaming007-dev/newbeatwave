@@ -914,11 +914,13 @@ fun RotatingShapeContainer(modifier: Modifier = Modifier) {
                 .graphicsLayer { rotationZ = rotation }
         )
 
-        Icon(
+        Image(
             painter = painterResource(com.beatwave.music.R.drawable.beatwave_logo),
-            contentDescription = null,
-            modifier = Modifier.size(150.dp),
-            tint = backgroundColor
+            contentDescription = "BeatWave Logo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier
+                .size(136.dp)
+                .clip(RoundedCornerShape(32.dp))
         )
     }
 }
