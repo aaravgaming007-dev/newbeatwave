@@ -1,11 +1,53 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
+import java.security.MessageDigest
 import java.util.Properties
+
+fun readDotEnv(file: File): Map<String, String> {
+    if (!file.exists()) return emptyMap()
+    val values = linkedMapOf<String, String>()
+    file.forEachLine(Charsets.UTF_8) { rawLine ->
+        val line = rawLine.trim()
+        if (line.isEmpty() || line.startsWith("#")) return@forEachLine
+        val withoutExport = if (line.startsWith("export ")) line.removePrefix("export ").trimStart() else line
+        val sep = withoutExport.indexOf('=')
+        if (sep <= 0) return@forEachLine
+        val key = withoutExport.substring(0, sep).trim()
+        if (key.isEmpty()) return@forEachLine
+        var value = withoutExport.substring(sep + 1).trim()
+        if (value.length >= 2 && (
+                (value.startsWith("\"") && value.endsWith("\"")) ||
+                    (value.startsWith("'") && value.endsWith("'"))
+                )
+        ) {
+            value = value.substring(1, value.length - 1)
+        }
+        values[key] = value
+    }
+    return values
+}
+
+fun escapeBuildConfigString(value: String): String =
+    value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
 
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
+
+val dotEnv = readDotEnv(rootProject.file(".env"))
+
+fun resolveConfigValue(key: String): String =
+    localProperties.getProperty(key)?.takeIf { it.isNotEmpty() }
+        ?: dotEnv[key]?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(key)
+        ?: ""
 
 // Derive versionCode from version.properties so it stays in sync with versionName.
 val versionProps = Properties().apply {
@@ -51,20 +93,32 @@ android {
             }
         }
 
-        // LastFM API keys from local.properties or environment variables
-        val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
-        val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
+        // LastFM API keys from local.properties, .env, or environment variables
+        val lastFmKey = resolveConfigValue("LASTFM_API_KEY")
+        val lastFmSecret = resolveConfigValue("LASTFM_SECRET")
 
-        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmKey\"")
-        buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
+        buildConfigField("String", "LASTFM_API_KEY", "\"${escapeBuildConfigString(lastFmKey)}\"")
+        buildConfigField("String", "LASTFM_SECRET", "\"${escapeBuildConfigString(lastFmSecret)}\"")
 
         // Supabase backend public client config ONLY (never embed SUPABASE_SECRET_KEY in APK)
-        val supabaseUrl = localProperties.getProperty("SUPABASE_URL") ?: System.getenv("SUPABASE_URL") ?: ""
-        val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") ?: System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: ""
-        val supabaseJwksUrl = localProperties.getProperty("SUPABASE_JWKS_URL") ?: System.getenv("SUPABASE_JWKS_URL") ?: ""
-        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
-        buildConfigField("String", "SUPABASE_JWKS_URL", "\"$supabaseJwksUrl\"")
+        val supabaseUrl = resolveConfigValue("SUPABASE_URL")
+        val supabasePublishableKey = resolveConfigValue("SUPABASE_PUBLISHABLE_KEY")
+        val supabaseJwksUrl = resolveConfigValue("SUPABASE_JWKS_URL")
+        buildConfigField("String", "SUPABASE_URL", "\"${escapeBuildConfigString(supabaseUrl)}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${escapeBuildConfigString(supabasePublishableKey)}\"")
+        buildConfigField("String", "SUPABASE_JWKS_URL", "\"${escapeBuildConfigString(supabaseJwksUrl)}\"")
+
+        // Admin panel salted SHA-256 hash derived at build time; blank when unset so empty passwords never unlock
+        val adminPasswordSalt = "bw_admin_v1_salt:"
+        val rawAdminPassword = resolveConfigValue("ADMIN_PASSWORD")
+        val adminPasswordHash = if (rawAdminPassword.isBlank()) {
+            ""
+        } else {
+            MessageDigest.getInstance("SHA-256")
+                .digest((adminPasswordSalt + rawAdminPassword).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
+        buildConfigField("String", "ADMIN_PASSWORD_HASH", "\"${escapeBuildConfigString(adminPasswordHash)}\"")
 
         val isNightly = project.hasProperty("nightly") && project.property("nightly") == "true"
         buildConfigField("Boolean", "IS_NIGHTLY", isNightly.toString())

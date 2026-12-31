@@ -71,14 +71,16 @@ fun SuggestionScreen(navController: NavController) {
     var contact by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
 
     val isDark = AppTheme.colorScheme.surface.luminance() <= 0.5f
     val cardBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F4)
     val hairline = AppTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val hintColor = AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
 
     SettingsPage(
         navController = navController,
-        title = "Suggestions",
+        title = "Feedback & Suggestions",
         pageColor = AppTheme.colorScheme.background,
         horizontalPadding = 16.dp,
     ) {
@@ -131,6 +133,17 @@ fun SuggestionScreen(navController: NavController) {
                     singleLine = true,
                     textStyle = TextStyle(color = AppTheme.colorScheme.onSurface, fontSize = 15.sp),
                     cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (title.isEmpty()) {
+                                Text(
+                                    text = "Short summary of your idea or bug",
+                                    style = TextStyle(color = hintColor, fontSize = 15.sp),
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
@@ -147,6 +160,17 @@ fun SuggestionScreen(navController: NavController) {
                     onValueChange = { if (it.length <= 1500) details = it; statusText = null },
                     textStyle = TextStyle(color = AppTheme.colorScheme.onSurface, fontSize = 14.sp),
                     cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (details.isEmpty()) {
+                                Text(
+                                    text = "Describe steps to reproduce, expected behavior, or feature details…",
+                                    style = TextStyle(color = hintColor, fontSize = 14.sp),
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(120.dp)
@@ -165,6 +189,17 @@ fun SuggestionScreen(navController: NavController) {
                     singleLine = true,
                     textStyle = TextStyle(color = AppTheme.colorScheme.onSurface, fontSize = 14.sp),
                     cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (contact.isEmpty()) {
+                                Text(
+                                    text = "Email, Discord, or handle (for follow-up)",
+                                    style = TextStyle(color = hintColor, fontSize = 14.sp),
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
@@ -175,7 +210,11 @@ fun SuggestionScreen(navController: NavController) {
             }
 
             statusText?.let { msg ->
-                Text(msg, style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.primary)
+                Text(
+                    text = msg,
+                    style = AppTheme.typography.bodySmall,
+                    color = if (statusIsError) Color(0xFFFF453A) else AppTheme.colorScheme.primary,
+                )
             }
 
             Box(
@@ -195,17 +234,21 @@ fun SuggestionScreen(navController: NavController) {
                         }
                         if (!backendUrl.startsWith("https://") || backendKey.isBlank()) {
                             // Graceful fallback if Supabase backend isn't configured yet.
-                            val payload = "[$category] $cleanTitle\n\n$cleanDetails" +
+                            val payload = "[$category] $cleanTitle\n" +
+                                "App version: ${BuildConfig.VERSION_NAME}\n\n" +
+                                cleanDetails +
                                 (if (cleanContact.isNotBlank()) "\n\nContact: $cleanContact" else "")
                             val share = Intent(Intent.ACTION_SEND)
                                 .setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, "BeatWave Suggestion: $cleanTitle")
+                                .putExtra(Intent.EXTRA_SUBJECT, "BeatWave Feedback: $cleanTitle")
                                 .putExtra(Intent.EXTRA_TEXT, payload)
-                            context.startActivity(Intent.createChooser(share, "Send suggestion"))
+                            context.startActivity(Intent.createChooser(share, "Send feedback & suggestion"))
                             return@clickable
                         }
 
                         submitting = true
+                        statusText = null
+                        statusIsError = false
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
@@ -227,30 +270,46 @@ fun SuggestionScreen(navController: NavController) {
                                         setRequestProperty("Authorization", "Bearer $backendKey")
                                         setRequestProperty("Prefer", "return=minimal")
                                     }
-                                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                                    val code = conn.responseCode
-                                    conn.disconnect()
-                                    code
+                                    try {
+                                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                                        val code = conn.responseCode
+                                        val errorBody = if (code !in 200..299) {
+                                            conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                                        } else {
+                                            ""
+                                        }
+                                        code to errorBody
+                                    } finally {
+                                        conn.disconnect()
+                                    }
                                 }
                             }
                             submitting = false
-                            result.onSuccess { code ->
+                            result.onSuccess { (code, errorBody) ->
                                 if (code in 200..299) {
                                     title = ""
                                     details = ""
                                     contact = ""
-                                    statusText = "Thanks — your suggestion was sent."
+                                    statusIsError = false
+                                    statusText = "Thanks — your feedback was sent."
                                 } else {
-                                    statusText = "Could not send (HTTP $code). Try again later."
+                                    statusIsError = true
+                                    val detail = extractServerError(errorBody)
+                                    statusText = if (detail != null) {
+                                        "Could not send (HTTP $code): $detail"
+                                    } else {
+                                        "Could not send (HTTP $code). Try again later."
+                                    }
                                 }
                             }.onFailure { err ->
-                                statusText = err.message?.take(60) ?: "Network error"
+                                statusIsError = true
+                                statusText = err.message?.take(80) ?: "Network error"
                             }
                         }
                     },
             ) {
                 Text(
-                    text = if (submitting) "Sending..." else "Send suggestion",
+                    text = if (submitting) "Sending..." else "Send feedback",
                     style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = AppTheme.colorScheme.surface,
                 )
@@ -258,4 +317,17 @@ fun SuggestionScreen(navController: NavController) {
         }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+private fun extractServerError(rawBody: String): String? {
+    val trimmed = rawBody.trim()
+    if (trimmed.isEmpty()) return null
+    val parsed = runCatching {
+        val json = JSONObject(trimmed)
+        listOf("message", "error_description", "error", "details")
+            .firstNotNullOfOrNull { key ->
+                if (json.isNull(key)) null else json.optString(key).trim().takeIf { it.isNotEmpty() }
+            }
+    }.getOrNull()
+    return (parsed ?: trimmed).take(120)
 }
