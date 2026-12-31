@@ -3639,31 +3639,98 @@ class MusicService :
         }
 
         private val prefetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        private val lyricsPrefetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
         fun prefetchStreamUrl(mediaId: String) {
             if (isDirectMediaSource(mediaId)) return
             if (bypassCacheForQualityChange.contains(mediaId)) return
             scope.launch(Dispatchers.IO) {
                 val effKey = effectiveCacheKey(mediaId)
-                if (playerCache.isCached(effKey, 0, CHUNK_LENGTH)) return@launch
                 if (!roomPlaybackBridge.requiresJamYouTube && downloadCache.isCached(downloadKey(mediaId), 0, 1)) return@launch
-                if (songUrlCache[effKey]?.takeIf { it.second > System.currentTimeMillis() } != null) return@launch
+                if (playerCache.isCached(effKey, 0, UPCOMING_AUDIO_PREFETCH_BYTES)) return@launch
                 if (!prefetchInFlight.add(effKey)) return@launch
                 try {
-                    runCatching { fetchResolvedStream(mediaId, effKey) }
+                    val cached = songUrlCache[effKey]?.takeIf { it.second > System.currentTimeMillis() }
+                    val resolved = cached?.let {
+                        ResolvedStream(
+                            it.first.toUri(),
+                            directFile = false,
+                            hls = effKey in hlsStreamKeys || it.first.substringBefore('?').endsWith(".m3u8", true),
+                        )
+                    } ?: runCatching { fetchResolvedStream(mediaId, effKey) }.getOrNull() ?: return@launch
+
+                    val dataSaver = dataStore.data.first()[DataSaverEnabledKey] == true
+                    if (dataSaver || resolved.directFile) return@launch
+
+                    if (resolved.hls) {
+                        runCatching {
+                            kotlinx.coroutines.withTimeout(30_000L) {
+                                HlsAnalysisHead.prefetch(effKey, resolved.uri, playerCache, audioSourceBuilder.createCacheDataSource())
+                            }
+                        }
+                        return@launch
+                    }
+
+                    // Proactively cache opening audio bytes so track switches start instantaneously.
+                    val dataSpec = DataSpec.Builder()
+                        .setUri(resolved.uri)
+                        .setKey(effKey)
+                        .setLength(UPCOMING_AUDIO_PREFETCH_BYTES)
+                        .build()
+                    val source = audioSourceBuilder.createCacheDataSource().createDataSource()
+                    try {
+                        source.open(dataSpec)
+                        val buffer = ByteArray(64 * 1024)
+                        while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) {
+                            // Reading populates playerCache.
+                        }
+                    } finally {
+                        runCatching { source.close() }
+                    }
+                } catch (e: Exception) {
+                    Timber.tag(TAG).d("Upcoming audio prefetch failed for $mediaId: ${e.message}")
                 } finally {
                     prefetchInFlight.remove(effKey)
                 }
             }
         }
 
-        /** Pre-resolves the current and next queue items (player order). */
+        private fun prefetchUpcomingLyrics(mediaId: String, metadata: MediaMetadata) {
+            if (!lyricsPrefetchInFlight.add(mediaId)) return
+            scope.launch(Dispatchers.IO) {
+                try {
+                    val dataSaver = dataStore.data.first()[DataSaverEnabledKey] == true
+                    if (dataSaver) return@launch
+                    val existing = database.lyrics(mediaId).first()
+                    if (existing != null && existing.lyrics.isNotBlank() && existing.lyrics != LyricsEntity.LYRICS_NOT_FOUND) {
+                        return@launch
+                    }
+                    val found = lyricsHelper.prefetchLyrics(metadata) ?: return@launch
+                    database.withTransaction {
+                        val current = lyrics(mediaId).first()
+                        if (current == null || current.lyrics == LyricsEntity.LYRICS_NOT_FOUND) {
+                            upsert(LyricsEntity(mediaId, found.lyrics, found.provider))
+                        }
+                    }
+                } catch (e: Exception) {
+                    Timber.tag(TAG).d("Upcoming lyrics prefetch failed for $mediaId: ${e.message}")
+                } finally {
+                    lyricsPrefetchInFlight.remove(mediaId)
+                }
+            }
+        }
+
+        /** Pre-resolves and caches opening audio + lyrics for the current and next upcoming queue items. */
         fun prefetchUpcoming() {
             if (player.mediaItemCount == 0) return
             val index = player.currentMediaItemIndex.coerceAtLeast(0)
-            for (i in index..minOf(index + 1, player.mediaItemCount - 1)) {
-                runCatching { player.getMediaItemAt(i).mediaId }
-                    .getOrNull()?.takeIf { it.isNotEmpty() }?.let(::prefetchStreamUrl)
+            for (i in index..minOf(index + UPCOMING_PREFETCH_COUNT, player.mediaItemCount - 1)) {
+                val item = runCatching { player.getMediaItemAt(i) }.getOrNull() ?: continue
+                val mediaId = item.mediaId.takeIf { it.isNotEmpty() } ?: continue
+                prefetchStreamUrl(mediaId)
+                if (i > index) {
+                    item.metadata?.let { prefetchUpcomingLyrics(mediaId, it) }
+                }
             }
         }
 
@@ -4463,6 +4530,9 @@ class MusicService :
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
         private const val CHUNK_LENGTH = 10 * 1024 * 1024L // 10MB chunk instead of 512KB to prevent cutoffs
+        // Proactively cache the opening ~1.5 MB of the next 3 upcoming tracks for instant playback start.
+        private const val UPCOMING_PREFETCH_COUNT = 3
+        private const val UPCOMING_AUDIO_PREFETCH_BYTES = 1536 * 1024L
         // ~35s at a typical 160kbps stream — comfortably past TrackAnalyzer's
         // MIN_HEAD_SECONDS (12s) and close to its full head window (~30s), so
         // one prefetch usually satisfies the head pass without a second round.

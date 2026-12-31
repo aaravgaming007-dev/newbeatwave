@@ -122,13 +122,20 @@ revoke all on function public._verify_admin_passcode(text) from public, anon, au
 -- ---------------------------------------------------------------------------
 -- 4. Admin RPC functions (SECURITY DEFINER)
 -- ---------------------------------------------------------------------------
+-- Drop old uuid-typed signatures if they exist so return/param type changes succeed.
+drop function if exists public.admin_list_suggestions(text, text, text);
+drop function if exists public.admin_update_suggestion_status(text, uuid, text);
+drop function if exists public.admin_update_suggestion_status(text, text, text);
+drop function if exists public.admin_delete_suggestion(text, uuid);
+drop function if exists public.admin_delete_suggestion(text, text);
+
 create or replace function public.admin_list_suggestions(
     p_passcode text,
     p_category text default null,
     p_status text default null
 )
 returns table (
-    id uuid,
+    id text,
     category text,
     title text,
     details text,
@@ -157,17 +164,17 @@ begin
 
     return query
     select
-        s.id,
-        s.category,
-        s.title,
-        s.details,
-        s.contact,
-        s.app_version,
-        s.status,
-        s.created_at
+        s.id::text,
+        s.category::text,
+        s.title::text,
+        s.details::text,
+        s.contact::text,
+        s.app_version::text,
+        s.status::text,
+        s.created_at::timestamptz
       from public.suggestions s
-     where (v_category is null or lower(s.category) = lower(v_category))
-       and (v_status is null or lower(s.status) = v_status)
+     where (v_category is null or lower(s.category::text) = lower(v_category))
+       and (v_status is null or lower(s.status::text) = v_status)
      order by s.created_at desc
      limit 500;
 end;
@@ -175,7 +182,7 @@ $$;
 
 create or replace function public.admin_update_suggestion_status(
     p_passcode text,
-    p_id uuid,
+    p_id text,
     p_status text
 )
 returns boolean
@@ -194,7 +201,7 @@ begin
 
     update public.suggestions
        set status = v_status
-     where id = p_id;
+     where id::text = p_id;
 
     return found;
 end;
@@ -202,7 +209,7 @@ $$;
 
 create or replace function public.admin_delete_suggestion(
     p_passcode text,
-    p_id uuid
+    p_id text
 )
 returns boolean
 language plpgsql
@@ -213,16 +220,16 @@ begin
     perform public._verify_admin_passcode(p_passcode);
 
     delete from public.suggestions
-     where id = p_id;
+     where id::text = p_id;
 
     return found;
 end;
 $$;
 
 revoke all on function public.admin_list_suggestions(text, text, text) from public;
-revoke all on function public.admin_update_suggestion_status(text, uuid, text) from public;
-revoke all on function public.admin_delete_suggestion(text, uuid) from public;
+revoke all on function public.admin_update_suggestion_status(text, text, text) from public;
+revoke all on function public.admin_delete_suggestion(text, text) from public;
 
 grant execute on function public.admin_list_suggestions(text, text, text) to anon, authenticated;
-grant execute on function public.admin_update_suggestion_status(text, uuid, text) to anon, authenticated;
-grant execute on function public.admin_delete_suggestion(text, uuid) to anon, authenticated;
+grant execute on function public.admin_update_suggestion_status(text, text, text) to anon, authenticated;
+grant execute on function public.admin_delete_suggestion(text, text) to anon, authenticated;

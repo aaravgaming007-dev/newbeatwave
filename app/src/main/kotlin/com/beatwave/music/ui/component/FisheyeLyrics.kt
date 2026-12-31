@@ -5,6 +5,9 @@
 
 package com.beatwave.music.ui.component
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatwave.music.lyrics.LyricsEntry
@@ -51,10 +56,61 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * True barrel-lens fisheye lyrics renderer (matching Convx's smooth frame-locked feel):
- * the active line in the lens center magnifies crisp and luminous while lines above and below
- * curve cylindrically inward with 3D rotationX tilt, cubic vertical compression toward the
- * center horizon, and radial alpha falloff.
+ * True barrel-lens fisheye AGSL shader (API 33+):
+ * Warps the actual rendered lyric glyph pixels radially through a convex glass sphere,
+ * with subtle chromatic edge dispersion near the outer lens rim and smooth vignette falloff.
+ */
+private const val FISHEYE_AGSL_SHADER = """
+    uniform shader content;
+    uniform float2 resolution;
+    uniform float strength;
+    uniform float chromatic;
+
+    half4 main(float2 fragCoord) {
+        float2 uv = fragCoord / max(resolution, float2(1.0));
+        float2 centered = uv - 0.5;
+        float aspect = resolution.x / max(resolution.y, 1.0);
+        float2 p = float2(centered.x * aspect, centered.y);
+        float r2 = dot(p, p);
+        float r = sqrt(r2);
+
+        // Convex barrel magnification in the center, spherical bend near the edges.
+        float k1 = strength;
+        float k2 = strength * 0.65;
+        float factor = 1.0 + k1 * r2 + k2 * r2 * r2;
+        float2 warped = centered * factor;
+
+        // Subtle chromatic aberration near the rim only (center stays razor crisp).
+        float edge = clamp(r2 * 1.9, 0.0, 1.0);
+        float2 shift = centered * (chromatic * edge);
+
+        float2 uvR = warped + shift + 0.5;
+        float2 uvG = warped + 0.5;
+        float2 uvB = warped - shift + 0.5;
+
+        if (uvG.x < 0.0 || uvG.x > 1.0 || uvG.y < 0.0 || uvG.y > 1.0) {
+            return half4(0.0);
+        }
+
+        half4 colG = content.eval(uvG * resolution);
+        half rChan = (uvR.x >= 0.0 && uvR.x <= 1.0 && uvR.y >= 0.0 && uvR.y <= 1.0)
+            ? content.eval(uvR * resolution).r : colG.r;
+        half bChan = (uvB.x >= 0.0 && uvB.x <= 1.0 && uvB.y >= 0.0 && uvB.y <= 1.0)
+            ? content.eval(uvB * resolution).b : colG.b;
+
+        // Soft convex lens vignette toward the outer glass edge.
+        float vignette = smoothstep(1.05, 0.32, r * 1.15);
+        return half4(rChan, colG.g, bChan, colG.a) * vignette;
+    }
+"""
+
+/**
+ * True fisheye-lens lyrics renderer:
+ * - On Android 13+ (API 33+): applies a real AGSL RuntimeShader barrel-lens warp across the
+ *   entire lyrics surface so letters themselves bend radially like a convex glass sphere,
+ *   paired with subtle chromatic edge dispersion and vignette falloff.
+ * - On Android 12 and below: falls back to an enhanced spherical Compose projection with
+ *   deeper barrel compression, 3D tilt, and radial alpha fade.
  */
 @Composable
 fun FisheyeLyrics(
@@ -70,7 +126,17 @@ fun FisheyeLyrics(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var currentIndex by remember(lines, isSynced) { mutableIntStateOf(-1) }
-    var viewportHeightPx by remember { mutableIntStateOf(0) }
+    var viewportSize by remember { androidx.compose.runtime.mutableStateOf(IntSize.Zero) }
+    val viewportHeightPx = viewportSize.height
+
+    val supportsShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val fisheyeShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(FISHEYE_AGSL_SHADER) }.getOrNull()
+        } else {
+            null
+        }
+    }
 
     LaunchedEffect(lines, isSynced) {
         if (!isSynced) return@LaunchedEffect
@@ -91,27 +157,52 @@ fun FisheyeLyrics(
 
     val verticalPadDp = with(density) { (viewportHeightPx * 0.44f).toDp() }.coerceAtLeast(180.dp)
 
+    val lensRenderEffect = remember(fisheyeShader, viewportSize) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            fisheyeShader != null &&
+            viewportSize.width > 0 &&
+            viewportSize.height > 0
+        ) {
+            fisheyeShader.setFloatUniform(
+                "resolution",
+                viewportSize.width.toFloat(),
+                viewportSize.height.toFloat(),
+            )
+            fisheyeShader.setFloatUniform("strength", 0.92f)
+            fisheyeShader.setFloatUniform("chromatic", 0.018f)
+            AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
+
     Box(
         modifier = modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .onSizeChanged { viewportSize = it }
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                if (lensRenderEffect != null) {
+                    renderEffect = lensRenderEffect
+                }
+            }
             .drawWithContent {
                 drawContent()
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.20f to Color.Black,
-                        0.80f to Color.Black,
+                        0.16f to Color.Black,
+                        0.84f to Color.Black,
                         1.0f to Color.Transparent,
                     ),
                     blendMode = BlendMode.DstIn,
                 )
-            }
-            .onSizeChanged { viewportHeightPx = it.height },
+            },
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = verticalPadDp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = verticalPadDp),
+            verticalArrangement = Arrangement.spacedBy(if (supportsShader) 20.dp else 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -121,7 +212,7 @@ fun FisheyeLyrics(
             ) { index, entry ->
                 val isActive = isSynced && index == currentIndex
                 val inkColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.48f),
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.56f),
                     animationSpec = tween(durationMillis = 200),
                     label = "fisheyeInk",
                 )
@@ -141,15 +232,23 @@ fun FisheyeLyrics(
                         val absDist = abs(normDist).coerceIn(0f, 1f)
                         val barrel = absDist * absDist
 
-                        // Dramatic sphere/fisheye projection: wide bulge in center, tight compressed arc at edges.
-                        val lensScale = (1.30f - 0.72f * barrel).coerceIn(0.56f, 1.30f)
-                        scaleX = lensScale
-                        scaleY = (lensScale * (1f - 0.22f * barrel)).coerceIn(0.42f, 1.30f)
-                        rotationX = (-normDist * 42f).coerceIn(-54f, 54f)
-                        translationY = -(normDist * absDist * absDist) * (vh * 0.14f)
-                        cameraDistance = 11f * density.density
-                        transformOrigin = TransformOrigin.Center
-                        alpha = (1f - absDist.pow(1.25f) * 0.90f).coerceIn(0.10f, 1f)
+                        if (lensRenderEffect != null) {
+                            // Shader handles the spherical pixel bend; layer transform boosts center pop & depth.
+                            val centerPop = (1.16f - 0.30f * barrel).coerceIn(0.86f, 1.16f)
+                            scaleX = centerPop
+                            scaleY = centerPop
+                            alpha = (1f - absDist.pow(1.45f) * 0.72f).coerceIn(0.28f, 1f)
+                        } else {
+                            // Enhanced geometric spherical fallback for Android 12 and below.
+                            val lensScale = (1.34f - 0.78f * barrel).coerceIn(0.52f, 1.34f)
+                            scaleX = lensScale
+                            scaleY = (lensScale * (1f - 0.28f * barrel)).coerceIn(0.38f, 1.34f)
+                            rotationX = (-normDist * 48f).coerceIn(-60f, 60f)
+                            translationY = -(normDist * barrel) * (vh * 0.16f)
+                            cameraDistance = 10f * density.density
+                            transformOrigin = TransformOrigin.Center
+                            alpha = (1f - absDist.pow(1.20f) * 0.90f).coerceIn(0.10f, 1f)
+                        }
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -170,9 +269,9 @@ fun FisheyeLyrics(
                         textAlign = TextAlign.Center,
                         shadow = if (isActive) {
                             Shadow(
-                                color = Color.White.copy(alpha = 0.50f),
+                                color = Color.White.copy(alpha = 0.55f),
                                 offset = Offset.Zero,
-                                blurRadius = 28f,
+                                blurRadius = 30f,
                             )
                         } else null,
                     ),

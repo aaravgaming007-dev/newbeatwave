@@ -61,7 +61,20 @@ class LyricsHelper(
     }
 
     private val cache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
+    private val lyricsCache = LruCache<String, LyricsWithProvider>(MAX_CACHE_SIZE)
     private var currentLyricsJob: Job? = null
+
+    private fun buildLyricsCacheKey(
+        mediaMetadata: MediaMetadata,
+        providers: List<LyricsProvider>,
+    ): String = listOf(
+        mediaMetadata.id,
+        mediaMetadata.artists.joinToString(",") { it.name },
+        mediaMetadata.title,
+        mediaMetadata.duration.toString(),
+        mediaMetadata.album?.title.orEmpty(),
+        providers.joinToString(",") { it.id },
+    ).joinToString("|")
 
     suspend fun getLyrics(
         mediaMetadata: MediaMetadata,
@@ -70,12 +83,53 @@ class LyricsHelper(
     ): LyricsWithProvider {
         currentLyricsJob?.cancel()
 
-        if (!hasNetworkConnection()) {
-            return LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
-        }
-
         val providers = resolveLyricsProviders().usableFor(isLocalSong(mediaMetadata.id))
             .filter { LyricsProviderSettings.isEnabled(context, it) }
+        val cacheKey = buildLyricsCacheKey(mediaMetadata, providers)
+
+        lyricsCache.get(cacheKey)?.let { cached ->
+            val cachedProviderIndex = providers.indexOfFirst { it.id == cached.provider }
+            val isWordSynced = LyricsSyncLevel.detect(cached.lyrics) == LyricsSyncLevel.WORD
+            if (isWordSynced || cachedProviderIndex == 0 || !hasNetworkConnection()) {
+                return cached
+            }
+        }
+
+        if (!hasNetworkConnection()) {
+            return lyricsCache.get(cacheKey) ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
+        }
+
+        return fetchLyricsInternal(mediaMetadata, providers, cacheKey, initialLyrics, onUpgrade)
+    }
+
+    /**
+     * Background-safe lyrics prefetch for upcoming queue items.
+     * Does NOT cancel [currentLyricsJob], so it never interrupts the active track.
+     */
+    suspend fun prefetchLyrics(mediaMetadata: MediaMetadata): LyricsWithProvider? {
+        if (!hasNetworkConnection()) return null
+        val providers = resolveLyricsProviders().usableFor(isLocalSong(mediaMetadata.id))
+            .filter { LyricsProviderSettings.isEnabled(context, it) }
+        if (providers.isEmpty()) return null
+        val cacheKey = buildLyricsCacheKey(mediaMetadata, providers)
+        lyricsCache.get(cacheKey)?.let { return it }
+        val found = fetchLyricsInternal(
+            mediaMetadata = mediaMetadata,
+            providers = providers,
+            cacheKey = cacheKey,
+            initialLyrics = null,
+            onUpgrade = {},
+        )
+        return found.takeIf { it.lyrics.isNotBlank() && it.lyrics != LYRICS_NOT_FOUND }
+    }
+
+    private suspend fun fetchLyricsInternal(
+        mediaMetadata: MediaMetadata,
+        providers: List<LyricsProvider>,
+        cacheKey: String,
+        initialLyrics: LyricsWithProvider?,
+        onUpgrade: suspend (LyricsWithProvider) -> Unit,
+    ): LyricsWithProvider {
         return coroutineScope {
             val policy = LyricsUpgradePolicy()
             initialLyrics?.takeIf { initial -> providers.any { it.id == initial.provider } }?.let {
@@ -116,13 +170,20 @@ class LyricsHelper(
                     val provider = providers[index]
                     result.getOrNull()?.takeIf { it.isNotBlank() && it != LYRICS_NOT_FOUND && LyricsProviderSettings.isEnabled(context, provider) }
                         ?.let { policy.consider(provider.id, index, it) }
-                        ?.let { onUpgrade(LyricsWithProvider(it.lyrics, it.provider)) }
+                        ?.let { upgraded ->
+                            val value = LyricsWithProvider(upgraded.lyrics, upgraded.provider)
+                            lyricsCache.put(cacheKey, value)
+                            onUpgrade(value)
+                        }
                     val best = policy.best
                     if (best?.sync == LyricsSyncLevel.WORD && (0 until best.priority).all { it in completed }) break
                     fillWindow()
                 }
-                policy.best?.let { LyricsWithProvider(it.lyrics, it.provider) }
-                    ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
+                val finalResult = policy.best?.let { LyricsWithProvider(it.lyrics, it.provider) }
+                if (finalResult != null && finalResult.lyrics.isNotBlank() && finalResult.lyrics != LYRICS_NOT_FOUND) {
+                    lyricsCache.put(cacheKey, finalResult)
+                }
+                finalResult ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
             } finally {
                 jobs.forEach { it.cancel() }
                 answers.cancel()
@@ -198,7 +259,7 @@ class LyricsHelper(
         if (!isLocalSong) this else filterNot(LyricsProvider::requiresVideoId)
 
     companion object {
-        private const val MAX_CACHE_SIZE = 3
+        private const val MAX_CACHE_SIZE = 50
     }
 }
 
