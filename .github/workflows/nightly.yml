@@ -68,11 +68,20 @@ jobs:
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_JWKS_URL: ${{ secrets.SUPABASE_JWKS_URL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleUniversalGmsRelease assembleArm32GmsRelease assembleUniversalFossRelease assembleArm32FossRelease -Pnightly=true -PnightlyRun=${{ github.run_number }} -PgithubUpdater=true --no-configuration-cache --console=plain --warning-mode summary -x lint
+          GRADLE_ARGS="-Pnightly=true -PnightlyRun=${{ github.run_number }} -PgithubUpdater=true --no-configuration-cache --no-parallel --max-workers=1 --console=plain --warning-mode summary -x lint -Dkotlin.daemon.jvmargs=-Xmx6144M"
+          for TASK in assembleUniversalGmsRelease assembleArm32GmsRelease assembleUniversalFossRelease assembleArm32FossRelease; do
+            echo "::group::Building $TASK"
+            ./gradlew "$TASK" $GRADLE_ARGS
+            echo "::endgroup::"
+          done
 
       - name: Upload Signed APK
         uses: actions/upload-artifact@v4
