@@ -23,6 +23,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -290,20 +291,35 @@ fun FisheyeLyrics(
         )
     }
 
-    // Re-center whenever the active line changes OR its measured height updates.
-    // Because LazyColumn contentPadding.top == viewportHeightPx / 2, item.top starts at vh / 2
-    // when scrollOffset == 0; positive scrollOffset = itemSize / 2 places item.center AT vh / 2.
-    LaunchedEffect(currentIndex, autoScrollEnabled, viewportHeightPx, activeItemHeightPx) {
+    // Auto-scroll controller:
+    // - Snaps dead-center immediately on first valid line so opening a mid-song lyric never starts at line 0.
+    // - Smoothly centers every subsequent line change (and re-centers if the active line wraps taller).
+    // - Respects active finger drags and automatically resumes centering once idle.
+    var hasSnappedInitial by remember(lines, isSynced) { mutableStateOf(false) }
+    var lastUserScrollMs by remember { mutableLongStateOf(0L) }
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
+
+    LaunchedEffect(isDragged) {
+        if (isDragged) {
+            lastUserScrollMs = System.currentTimeMillis()
+        }
+    }
+
+    LaunchedEffect(currentIndex, autoScrollEnabled, viewportHeightPx, activeItemHeightPx, isSynced) {
         if (!autoScrollEnabled || !isSynced || currentIndex < 0 || viewportHeightPx <= 0) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (hasSnappedInitial && (isDragged || now - lastUserScrollMs < 2_200L)) return@LaunchedEffect
         val itemSize = listState.layoutInfo.visibleItemsInfo
             .firstOrNull { it.index == currentIndex }?.size
             ?.takeIf { it > 0 }
             ?: activeItemHeightPx.takeIf { it > 0 }
-            ?: with(density) { (fontSize * 1.55f).dp.roundToPx() }
-        listState.animateScrollToItem(
-            index = currentIndex,
-            scrollOffset = itemSize / 2,
-        )
+            ?: with(density) { (fontSize * 1.6f).dp.roundToPx() }
+        if (!hasSnappedInitial) {
+            listState.scrollToItem(index = currentIndex, scrollOffset = itemSize / 2)
+            hasSnappedInitial = true
+        } else {
+            listState.animateScrollToItem(index = currentIndex, scrollOffset = itemSize / 2)
+        }
     }
 
     val verticalPadDp = with(density) { (viewportHeightPx * 0.50f).toDp() }
@@ -321,7 +337,7 @@ fun FisheyeLyrics(
                 viewportSize.width.toFloat(),
                 viewportSize.height.toFloat(),
             )
-            fisheyeShader.setFloatUniform("strength", 1.24f)
+            fisheyeShader.setFloatUniform("strength", 1.32f)
             fisheyeShader.setFloatUniform("chromatic", 0.018f)
             fisheyeShader.setFloatUniform("pulse", pulseStep / 12f)
             AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
@@ -379,7 +395,7 @@ fun FisheyeLyrics(
                     label = "fisheyeInk",
                 )
 
-                val baseSize = fontSize.coerceIn(24f, 42f)
+                val baseSize = fontSize.coerceIn(28f, 46f)
                 val timedWords = remember(entry) { entry.wordsWithSpacing() }
                 val fallbackWords = remember(entry.text) {
                     entry.text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
@@ -470,9 +486,9 @@ fun FisheyeLyrics(
                                 val cleanWord = wordText.trim()
                                 if (cleanWord.isNotEmpty()) {
                                     val wordScale by animateFloatAsState(
-                                        targetValue = if (isWordActive) 1.16f else 1.0f,
+                                        targetValue = if (isWordActive) 1.22f else 1.0f,
                                         animationSpec = spring(
-                                            dampingRatio = 0.58f,
+                                            dampingRatio = 0.56f,
                                             stiffness = Spring.StiffnessMedium,
                                         ),
                                         label = "kineticWordScale",
@@ -492,12 +508,12 @@ fun FisheyeLyrics(
                                             .then(
                                                 if (usePill) {
                                                     Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clip(RoundedCornerShape(8.dp))
                                                         .background(Color.White)
-                                                        .padding(horizontal = 6.dp)
+                                                        .padding(horizontal = 8.dp)
                                                 } else if (useUnderline) {
                                                     Modifier.drawBehind {
-                                                        val stroke = 4.dp.toPx()
+                                                        val stroke = 5.dp.toPx()
                                                         drawLine(
                                                             color = Color.White,
                                                             start = Offset(0f, size.height - stroke * 0.35f),
@@ -516,19 +532,19 @@ fun FisheyeLyrics(
                                                 color = when {
                                                     usePill -> Color(0xFF0E1116)
                                                     isWordActive -> Color.White
-                                                    isWordPast -> Color.White.copy(alpha = 0.90f)
-                                                    else -> Color.White.copy(alpha = 0.46f)
+                                                    isWordPast -> Color.White.copy(alpha = 0.92f)
+                                                    else -> Color.White.copy(alpha = 0.48f)
                                                 },
                                                 fontFamily = fontFamily,
-                                                fontWeight = if (isWordActive) FontWeight.Black else FontWeight.ExtraBold,
+                                                fontWeight = FontWeight.Black,
                                                 fontSize = baseSize.sp,
-                                                lineHeight = (baseSize * 1.12f).sp,
-                                                letterSpacing = if (isWordActive) (-0.5).sp else (-0.25).sp,
+                                                lineHeight = (baseSize * 1.10f).sp,
+                                                letterSpacing = if (isWordActive) (-0.6).sp else (-0.3).sp,
                                                 shadow = if (isWordActive && !usePill) {
                                                     Shadow(
-                                                        color = Color.White.copy(alpha = 0.42f),
+                                                        color = Color.White.copy(alpha = 0.50f),
                                                         offset = Offset.Zero,
-                                                        blurRadius = 18f,
+                                                        blurRadius = 22f,
                                                     )
                                                 } else null,
                                             ),
@@ -575,10 +591,10 @@ fun FisheyeLyrics(
                             style = TextStyle(
                                 color = inkColor,
                                 fontFamily = fontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = (baseSize * 0.92f).sp,
-                                lineHeight = (baseSize * 1.12f).sp,
-                                letterSpacing = (-0.25).sp,
+                                fontWeight = FontWeight.Black,
+                                fontSize = (baseSize * 0.94f).sp,
+                                lineHeight = (baseSize * 1.10f).sp,
+                                letterSpacing = (-0.3).sp,
                                 textAlign = TextAlign.Center,
                             ),
                             modifier = Modifier.weight(1f, fill = false),
