@@ -11,7 +11,6 @@ import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -24,6 +23,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,15 +65,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatwave.music.lyrics.LyricsEntry
 import com.beatwave.music.lyrics.primaryLyricLineIndex
+import com.beatwave.music.lyrics.wordsWithSpacing
 import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * Premium thick convex-glass fisheye AGSL shader (API 33+):
- * - Strong radial barrel-sphere warp that bends the actual lyric glyph pixels
- * - Edge-only radial depth-of-field blur (center stays razor-sharp)
- * - Dynamic chromatic dispersion (R/G/B prism split) near the outer lens rim
- * - Animated glass fresnel sheen + deep optical vignette
+ * Clean thick barrel-lens fisheye AGSL shader (API 33+):
+ * - Strong radial spherical warp bending the actual lyric glyph pixels
+ * - Edge-only radial depth-of-field blur (active center stays razor-sharp)
+ * - Subtle chromatic dispersion near the outer lens rim only
+ * - Strict bounds clamping so corners NEVER turn white or bleed artifacts
  */
 private const val FISHEYE_AGSL_SHADER = """
     uniform shader content;
@@ -88,54 +91,107 @@ private const val FISHEYE_AGSL_SHADER = """
         float r2 = dot(p, p);
         float r = sqrt(r2);
 
-        // Thick spherical barrel warp with subtle animated center breathing.
-        float k1 = strength + pulse * 0.16;
-        float k2 = (strength * 0.85) + pulse * 0.12;
+        // Thick convex spherical warp with gentle animated breathing.
+        float k1 = strength + pulse * 0.14;
+        float k2 = (strength * 0.78) + pulse * 0.10;
         float factor = 1.0 + k1 * r2 + k2 * r2 * r2;
         float2 warped = centered * factor;
 
-        // Edge-only optical chromatic aberration (prism fringe grows toward rim).
-        float edge = clamp(pow(max(r, 0.0001), 1.6) * 2.15, 0.0, 1.0);
-        float2 shift = centered * ((chromatic + pulse * 0.010) * edge);
+        // Edge-only optical chromatic aberration (zero white corners).
+        float edge = clamp(pow(max(r, 0.0001), 1.7) * 2.0, 0.0, 1.0);
+        float2 shift = centered * ((chromatic + pulse * 0.008) * edge);
 
         float2 uvR = warped + shift + 0.5;
         float2 uvG = warped + 0.5;
         float2 uvB = warped - shift + 0.5;
 
-        if (uvG.x < -0.02 || uvG.x > 1.02 || uvG.y < -0.02 || uvG.y > 1.02) {
+        // Strictly transparent outside the lens bounds — prevents any white corner artifacts.
+        if (uvG.x <= 0.0 || uvG.x >= 1.0 || uvG.y <= 0.0 || uvG.y >= 1.0) {
             return half4(0.0);
         }
 
-        // Light edge-only depth-of-field blur (4-tap radial kernel).
-        float blurAmt = edge * 2.6;
-        float2 tOff = float2(blurAmt, blurAmt * 0.6);
-        half4 colCenter = content.eval(clamp(uvG, 0.0, 1.0) * resolution);
+        // Light edge-only radial depth-of-field blur.
+        float blurAmt = edge * 2.2;
+        float2 tOff = float2(blurAmt, blurAmt * 0.55);
+        half4 colCenter = content.eval(uvG * resolution);
         half4 colB1 = content.eval(clamp(uvG * resolution + tOff, float2(0.0), resolution));
         half4 colB2 = content.eval(clamp(uvG * resolution - tOff, float2(0.0), resolution));
-        half4 colG = mix(colCenter, (colCenter * 0.5 + colB1 * 0.25 + colB2 * 0.25), edge * 0.65);
+        half4 colG = mix(colCenter, (colCenter * 0.5 + colB1 * 0.25 + colB2 * 0.25), edge * 0.60);
 
-        half rChan = (uvR.x >= 0.0 && uvR.x <= 1.0 && uvR.y >= 0.0 && uvR.y <= 1.0)
+        half rChan = (uvR.x > 0.0 && uvR.x < 1.0 && uvR.y > 0.0 && uvR.y < 1.0)
             ? content.eval(uvR * resolution).r : colG.r;
-        half bChan = (uvB.x >= 0.0 && uvB.x <= 1.0 && uvB.y >= 0.0 && uvB.y <= 1.0)
+        half bChan = (uvB.x > 0.0 && uvB.x < 1.0 && uvB.y > 0.0 && uvB.y < 1.0)
             ? content.eval(uvB * resolution).b : colG.b;
 
-        // Luminous center lift + smooth convex lens vignette.
-        float centerBoost = 1.0 + (1.0 - clamp(r * 1.6, 0.0, 1.0)) * (0.08 + pulse * 0.12);
-        float vignette = smoothstep(1.06, 0.28, r * 1.12);
-        half4 outCol = half4(rChan, colG.g, bChan, colG.a) * centerBoost;
-
-        return outCol * vignette;
+        float vignette = smoothstep(1.02, 0.30, r * 1.10);
+        return half4(rChan, colG.g, bChan, colG.a) * vignette;
     }
 """
 
+/** Maps English + Hindi/Hinglish lyric keywords to a small subtle accent emoji. */
+private val KEYWORD_EMOJIS: List<Pair<Regex, String>> = listOf(
+    Regex("""\b(suitcase|luggage|bag|bags|baggage|pack|packing|packed|basta|samaan)\b""", RegexOption.IGNORE_CASE) to "🧳",
+    Regex("""\b(airplane|aeroplane|plane|flight|fly|flying|flew|wings|airport|hawai|udaan|udna|udd)\b""", RegexOption.IGNORE_CASE) to "✈️",
+    Regex("""\b(passport|ticket|visa|travel|trip|journey|tour|safar|musafir|raahi)\b""", RegexOption.IGNORE_CASE) to "🎫",
+    Regex("""\b(sun|sunny|sunlight|sunshine|sooraj|suraj|dhoop)\b""", RegexOption.IGNORE_CASE) to "☀️",
+    Regex("""\b(sunset|sunrise|dawn|dusk|shaam|subah)\b""", RegexOption.IGNORE_CASE) to "🌅",
+    Regex("""\b(moon|moonlight|chaand|chand|chandni)\b""", RegexOption.IGNORE_CASE) to "🌙",
+    Regex("""\b(star|stars|starlight|tara|taara|sitara|sitare)\b""", RegexOption.IGNORE_CASE) to "⭐",
+    Regex("""\b(love|heart|loved|loving|dil|pyaar|pyar|ishq|mohabbat)\b""", RegexOption.IGNORE_CASE) to "❤️",
+    Regex("""\b(heartbreak|broken|cry|tears|dard|aansu|ansu|rona|toota)\b""", RegexOption.IGNORE_CASE) to "💔",
+    Regex("""\b(fire|flame|burn|burning|lit|aag|jwal|jal)\b""", RegexOption.IGNORE_CASE) to "🔥",
+    Regex("""\b(rain|rainy|raining|storm|baarish|barish|barsaat|boond)\b""", RegexOption.IGNORE_CASE) to "🌧️",
+    Regex("""\b(thunder|lightning|bijli|toofan)\b""", RegexOption.IGNORE_CASE) to "⚡",
+    Regex("""\b(snow|winter|cold|ice|barf|sardi|thand)\b""", RegexOption.IGNORE_CASE) to "❄️",
+    Regex("""\b(night|midnight|raat|raatein|andhera)\b""", RegexOption.IGNORE_CASE) to "🌃",
+    Regex("""\b(city|lights|street|town|shehar|shahar|gali)\b""", RegexOption.IGNORE_CASE) to "🏙️",
+    Regex("""\b(home|house|ghar|aashiyana)\b""", RegexOption.IGNORE_CASE) to "🏠",
+    Regex("""\b(dream|dreams|dreaming|sapna|sapne|khwaab|khwab)\b""", RegexOption.IGNORE_CASE) to "✨",
+    Regex("""\b(ocean|sea|waves|wave|beach|samundar|saagar|sagar|lehar|kinara)\b""", RegexOption.IGNORE_CASE) to "🌊",
+    Regex("""\b(mountain|mountains|hill|hills|peak|pahaad|pahad|parvat)\b""", RegexOption.IGNORE_CASE) to "⛰️",
+    Regex("""\b(wind|breeze|air|hawa|hawaa)\b""", RegexOption.IGNORE_CASE) to "🌬️",
+    Regex("""\b(flower|rose|bloom|phool|gulab)\b""", RegexOption.IGNORE_CASE) to "🌹",
+    Regex("""\b(butterfly|butterflies|titli)\b""", RegexOption.IGNORE_CASE) to "🦋",
+    Regex("""\b(bird|birds|parinda|panchi)\b""", RegexOption.IGNORE_CASE) to "🕊️",
+    Regex("""\b(smile|happy|laugh|joy|khushi|hansi|muskaan|muskan)\b""", RegexOption.IGNORE_CASE) to "😊",
+    Regex("""\b(eye|eyes|aankh|aankhein|naina|nazar)\b""", RegexOption.IGNORE_CASE) to "👀",
+    Regex("""\b(kiss|lips|honth|chumma)\b""", RegexOption.IGNORE_CASE) to "💋",
+    Regex("""\b(music|song|melody|beat|gaana|geet|dhun|sangeet)\b""", RegexOption.IGNORE_CASE) to "🎵",
+    Regex("""\b(dance|party|vibe|nach|naach|bhangra)\b""", RegexOption.IGNORE_CASE) to "💃",
+    Regex("""\b(phone|call|ring|text|message)\b""", RegexOption.IGNORE_CASE) to "📱",
+    Regex("""\b(photo|picture|camera|tasveer|yaad|yaadein|memories)\b""", RegexOption.IGNORE_CASE) to "📸",
+    Regex("""\b(coffee|chai|tea|cup)\b""", RegexOption.IGNORE_CASE) to "☕",
+    Regex("""\b(wine|drink|cheers|jaam|nashaa|nasha)\b""", RegexOption.IGNORE_CASE) to "🥂",
+    Regex("""\b(time|clock|forever|waqt|samay|pal)\b""", RegexOption.IGNORE_CASE) to "⏳",
+    Regex("""\b(world|earth|duniya|jahaan|jahan)\b""", RegexOption.IGNORE_CASE) to "🌍",
+    Regex("""\b(life|alive|zindagi|jeena)\b""", RegexOption.IGNORE_CASE) to "💫",
+    Regex("""\b(sky|cloud|clouds|aasman|aasmaan|badal|baadal)\b""", RegexOption.IGNORE_CASE) to "☁️",
+    Regex("""\b(rainbow|rang|indradhanush)\b""", RegexOption.IGNORE_CASE) to "🌈",
+    Regex("""\b(car|drive|driving|road|highway|gaadi|sadak)\b""", RegexOption.IGNORE_CASE) to "🚗",
+    Regex("""\b(train|rail|station|track)\b""", RegexOption.IGNORE_CASE) to "🚆",
+    Regex("""\b(rocket|space|galaxy|mars|universe)\b""", RegexOption.IGNORE_CASE) to "🚀",
+    Regex("""\b(king|crown|queen|raja|rani|boss)\b""", RegexOption.IGNORE_CASE) to "👑",
+    Regex("""\b(money|cash|gold|diamond|paisa|sona|heera)\b""", RegexOption.IGNORE_CASE) to "💎",
+    Regex("""\b(angel|heaven|jannat|farishta)\b""", RegexOption.IGNORE_CASE) to "👼",
+    Regex("""\b(magic|spell|jadoo|jadu)\b""", RegexOption.IGNORE_CASE) to "🪄",
+    Regex("""\b(ghost|shadow|saaya|saya)\b""", RegexOption.IGNORE_CASE) to "👻",
+    Regex("""\b(sleep|bed|tired|neend|soja|sone)\b""", RegexOption.IGNORE_CASE) to "😴",
+)
+
+private fun lyricEmojiFor(text: String): String? {
+    for ((regex, emoji) in KEYWORD_EMOJIS) {
+        if (regex.containsMatchIn(text)) return emoji
+    }
+    return null
+}
+
 /**
- * Premium animated fisheye-lens lyrics renderer:
- * - Android 13+ (API 33+): real AGSL RuntimeShader barrel warp with animated breathing pulse,
- *   edge-only optical depth-of-field blur, prismatic chromatic fringes, and a crystal glass
- *   dome highlight overlay.
- * - Android 12 and below: enhanced thick spherical Compose projection with ExtraBold active
- *   typography, spring pop, stronger 3D tilt, and deep radial falloff.
+ * Thick animated fisheye-lens lyrics renderer with:
+ * - Zero white-corner artifacts (strict AGSL bounds + clean dark edge fade)
+ * - Word-by-word enlarged pop synced to real word timestamps (or proportional fallback)
+ * - Small contextual English + Hinglish keyword emojis (e.g. `sun`/`sooraj` → ☀️)
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FisheyeLyrics(
     lines: List<LyricsEntry>,
@@ -150,6 +206,7 @@ fun FisheyeLyrics(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var currentIndex by remember(lines, isSynced) { mutableIntStateOf(-1) }
+    var currentPositionMs by remember(lines, isSynced) { mutableLongStateOf(0L) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val viewportHeightPx = viewportSize.height
 
@@ -162,7 +219,6 @@ fun FisheyeLyrics(
         }
     }
 
-    // Subtle continuous glass-lens breathing wave.
     val infiniteTransition = rememberInfiniteTransition(label = "fisheyeBreath")
     val breath by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -173,24 +229,16 @@ fun FisheyeLyrics(
         ),
         label = "fisheyeBreathVal",
     )
-    val rimShimmer by infiniteTransition.animateFloat(
-        initialValue = -0.15f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "fisheyeShimmer",
-    )
 
-    // Spring-kicked lens pulse whenever the active lyric line advances.
     val linePulse = remember { Animatable(0f) }
 
     LaunchedEffect(lines, isSynced) {
         if (!isSynced) return@LaunchedEffect
         while (true) {
             withFrameNanos { }
-            val next = primaryLyricLineIndex(lines, positionMs())
+            val pos = positionMs()
+            currentPositionMs = pos
+            val next = primaryLyricLineIndex(lines, pos)
             if (next != currentIndex) currentIndex = next
         }
     }
@@ -209,16 +257,19 @@ fun FisheyeLyrics(
 
     LaunchedEffect(currentIndex, autoScrollEnabled, viewportHeightPx) {
         if (!autoScrollEnabled || !isSynced || currentIndex < 0 || viewportHeightPx <= 0) return@LaunchedEffect
+        val itemSize = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.index == currentIndex }?.size
+            ?: with(density) { (fontSize * 1.4f).dp.roundToPx() }
+        // Scroll so the active lyric line sits dead-center in the fisheye lens.
         listState.animateScrollToItem(
             index = currentIndex,
-            scrollOffset = -(viewportHeightPx / 3),
+            scrollOffset = -((viewportHeightPx - itemSize) / 2),
         )
     }
 
     val verticalPadDp = with(density) { (viewportHeightPx * 0.44f).toDp() }.coerceAtLeast(180.dp)
-    val combinedPulse = (breath * 0.35f + linePulse.value * 0.85f).coerceIn(0f, 1.25f)
+    val combinedPulse = (breath * 0.30f + linePulse.value * 0.80f).coerceIn(0f, 1.2f)
 
-    // Build updated RenderEffect when size or animated lens pulse changes (API 33+).
     val lensRenderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         fisheyeShader != null &&
         viewportSize.width > 0 &&
@@ -229,8 +280,8 @@ fun FisheyeLyrics(
             viewportSize.width.toFloat(),
             viewportSize.height.toFloat(),
         )
-        fisheyeShader.setFloatUniform("strength", 1.38f)
-        fisheyeShader.setFloatUniform("chromatic", 0.032f)
+        fisheyeShader.setFloatUniform("strength", 1.32f)
+        fisheyeShader.setFloatUniform("chromatic", 0.026f)
         fisheyeShader.setFloatUniform("pulse", combinedPulse)
         AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
             .asComposeRenderEffect()
@@ -238,164 +289,231 @@ fun FisheyeLyrics(
         null
     }
 
-    Box(modifier = modifier.onSizeChanged { viewportSize = it }) {
-        // Warped thick fisheye lyrics layer
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                    if (lensRenderEffect != null) {
-                        renderEffect = lensRenderEffect
-                    }
+    Box(
+        modifier = modifier
+            .onSizeChanged { viewportSize = it }
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                if (lensRenderEffect != null) {
+                    renderEffect = lensRenderEffect
                 }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.14f to Color.Black,
-                            0.86f to Color.Black,
-                            1.0f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
+            }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.15f to Color.Black,
+                        0.85f to Color.Black,
+                        1.0f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
+    ) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = verticalPadDp),
+            verticalArrangement = Arrangement.spacedBy(if (supportsShader) 22.dp else 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 22.dp, vertical = verticalPadDp),
-                verticalArrangement = Arrangement.spacedBy(if (supportsShader) 22.dp else 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(
-                    items = lines,
-                    key = { idx, item -> "${idx}_${item.time}" },
-                ) { index, entry ->
-                    val isActive = isSynced && index == currentIndex
-                    val activeBoost by animateFloatAsState(
-                        targetValue = if (isActive) 1f else 0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.62f,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        label = "fisheyeActiveBoost",
-                    )
-                    val inkColor by animateColorAsState(
-                        targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.62f),
-                        animationSpec = tween(durationMillis = 180),
-                        label = "fisheyeInk",
-                    )
+            itemsIndexed(
+                items = lines,
+                key = { idx, item -> "${idx}_${item.time}" },
+            ) { index, entry ->
+                val isActive = isSynced && index == currentIndex
+                val activeBoost by animateFloatAsState(
+                    targetValue = if (isActive) 1f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.62f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "fisheyeActiveBoost",
+                )
+                val inkColor by animateColorAsState(
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.56f),
+                    animationSpec = tween(durationMillis = 180),
+                    label = "fisheyeInk",
+                )
 
-                    val baseSize = fontSize.coerceIn(20f, 40f)
+                val baseSize = fontSize.coerceIn(20f, 38f)
+                val timedWords = remember(entry) { entry.wordsWithSpacing() }
+                val fallbackWords = remember(entry.text) {
+                    entry.text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                }
+                val emoji = remember(entry.text) { lyricEmojiFor(entry.text) }
 
-                    val itemModifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val vh = viewportHeightPx.toFloat().coerceAtLeast(1f)
-                            val centerY = vh / 2f
-                            val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-                            val itemCenterY = if (info != null) {
-                                info.offset + info.size / 2f
-                            } else {
-                                centerY
+                val lineStartMs = entry.time
+                val lineEndMs = lines.getOrNull(index + 1)?.time ?: (entry.time + 3_500L)
+                val lineDurationMs = (lineEndMs - lineStartMs).coerceAtLeast(400L)
+
+                val itemModifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val vh = viewportHeightPx.toFloat().coerceAtLeast(1f)
+                        val centerY = vh / 2f
+                        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                        val itemCenterY = if (info != null) {
+                            info.offset + info.size / 2f
+                        } else {
+                            centerY
+                        }
+                        val normDist = ((itemCenterY - centerY) / (vh * 0.46f)).coerceIn(-1.4f, 1.4f)
+                        val absDist = abs(normDist).coerceIn(0f, 1f)
+                        val barrel = absDist * absDist
+
+                        if (lensRenderEffect != null) {
+                            val pop = (1.18f - 0.30f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
+                            scaleX = pop.coerceIn(0.84f, 1.34f)
+                            scaleY = pop.coerceIn(0.84f, 1.34f)
+                            alpha = (1f - absDist.pow(1.4f) * 0.72f).coerceIn(0.28f, 1f)
+                        } else {
+                            val lensScale = (1.36f - 0.80f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
+                            scaleX = lensScale.coerceIn(0.50f, 1.46f)
+                            scaleY = (lensScale * (1f - 0.28f * barrel)).coerceIn(0.36f, 1.46f)
+                            rotationX = (-normDist * 54f).coerceIn(-64f, 64f)
+                            translationY = -(normDist * barrel) * (vh * 0.18f)
+                            cameraDistance = 9f * density.density
+                            transformOrigin = TransformOrigin.Center
+                            alpha = (1f - absDist.pow(1.18f) * 0.88f).coerceIn(0.12f, 1f)
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        onSeek(entry.time.toInt())
+                    }
+                    .padding(vertical = 5.dp)
+
+                if (isActive && (timedWords.isNotEmpty() || fallbackWords.isNotEmpty())) {
+                    val wordsCount = if (timedWords.isNotEmpty()) timedWords.size else fallbackWords.size
+                    val progressFraction = ((currentPositionMs - lineStartMs).toFloat() / lineDurationMs.toFloat())
+                        .coerceIn(0f, 0.999f)
+                    val estimatedActiveWordIdx = (progressFraction * wordsCount).toInt()
+                    val posSec = currentPositionMs / 1000.0
+
+                    FlowRow(
+                        modifier = itemModifier,
+                        horizontalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (timedWords.isNotEmpty()) {
+                            timedWords.forEachIndexed { wIdx, w ->
+                                val isWordActive = posSec in w.startTime..w.endTime ||
+                                    (posSec >= w.startTime && wIdx == timedWords.lastIndex)
+                                val isWordPast = posSec > w.endTime
+                                val wordScale by animateFloatAsState(
+                                    targetValue = if (isWordActive) 1.24f else 1.0f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.56f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                    label = "wordScale",
+                                )
+                                BasicText(
+                                    text = w.text,
+                                    style = TextStyle(
+                                        color = when {
+                                            isWordActive -> Color.White
+                                            isWordPast -> Color.White.copy(alpha = 0.88f)
+                                            else -> Color.White.copy(alpha = 0.52f)
+                                        },
+                                        fontFamily = fontFamily,
+                                        fontWeight = if (isWordActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                        fontSize = baseSize.sp,
+                                        lineHeight = (baseSize * 1.22f).sp,
+                                        letterSpacing = if (isWordActive) (-0.3).sp else 0.sp,
+                                        shadow = if (isWordActive) {
+                                            Shadow(
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                offset = Offset.Zero,
+                                                blurRadius = 30f,
+                                            )
+                                        } else null,
+                                    ),
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = wordScale
+                                            scaleY = wordScale
+                                        }
+                                        .padding(horizontal = 2.dp),
+                                )
                             }
-                            val normDist = ((itemCenterY - centerY) / (vh * 0.46f)).coerceIn(-1.4f, 1.4f)
-                            val absDist = abs(normDist).coerceIn(0f, 1f)
-                            val barrel = absDist * absDist
-
-                            if (lensRenderEffect != null) {
-                                // Shader warps the pixels; layer transform adds tactile spring pop & thickness.
-                                val pop = (1.22f - 0.34f * barrel) + activeBoost * (0.08f + linePulse.value * 0.05f)
-                                scaleX = pop.coerceIn(0.84f, 1.38f)
-                                scaleY = pop.coerceIn(0.84f, 1.38f)
-                                alpha = (1f - absDist.pow(1.4f) * 0.70f).coerceIn(0.30f, 1f)
-                            } else {
-                                // Enhanced thick spherical fallback for Android 12 and below.
-                                val lensScale = (1.38f - 0.82f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
-                                scaleX = lensScale.coerceIn(0.50f, 1.48f)
-                                scaleY = (lensScale * (1f - 0.30f * barrel)).coerceIn(0.36f, 1.48f)
-                                rotationX = (-normDist * 56f).coerceIn(-66f, 66f)
-                                translationY = -(normDist * barrel) * (vh * 0.19f)
-                                cameraDistance = 9f * density.density
-                                transformOrigin = TransformOrigin.Center
-                                alpha = (1f - absDist.pow(1.18f) * 0.88f).coerceIn(0.12f, 1f)
+                        } else {
+                            fallbackWords.forEachIndexed { wIdx, wordText ->
+                                val isWordActive = wIdx == estimatedActiveWordIdx
+                                val isWordPast = wIdx < estimatedActiveWordIdx
+                                val wordScale by animateFloatAsState(
+                                    targetValue = if (isWordActive) 1.22f else 1.0f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.58f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                    label = "wordScaleFallback",
+                                )
+                                BasicText(
+                                    text = "$wordText ",
+                                    style = TextStyle(
+                                        color = when {
+                                            isWordActive -> Color.White
+                                            isWordPast -> Color.White.copy(alpha = 0.88f)
+                                            else -> Color.White.copy(alpha = 0.55f)
+                                        },
+                                        fontFamily = fontFamily,
+                                        fontWeight = if (isWordActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                        fontSize = baseSize.sp,
+                                        lineHeight = (baseSize * 1.22f).sp,
+                                        shadow = if (isWordActive) {
+                                            Shadow(
+                                                color = Color.White.copy(alpha = 0.70f),
+                                                offset = Offset.Zero,
+                                                blurRadius = 28f,
+                                            )
+                                        } else null,
+                                    ),
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = wordScale
+                                            scaleY = wordScale
+                                        }
+                                        .padding(horizontal = 1.dp),
+                                )
                             }
                         }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            onSeek(entry.time.toInt())
+                        if (emoji != null) {
+                            BasicText(
+                                text = " $emoji",
+                                style = TextStyle(
+                                    fontSize = (baseSize * 0.72f).sp,
+                                    lineHeight = (baseSize * 1.15f).sp,
+                                ),
+                                modifier = Modifier.padding(start = 3.dp),
+                            )
                         }
-                        .padding(vertical = 5.dp)
-
+                    }
+                } else {
+                    val displayText = if (emoji != null) "${entry.text} $emoji" else entry.text
                     BasicText(
-                        text = entry.text,
+                        text = displayText,
                         style = TextStyle(
                             color = inkColor,
                             fontFamily = fontFamily,
-                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = baseSize.sp,
-                            lineHeight = (baseSize * 1.15f).sp,
-                            letterSpacing = if (isActive) (-0.4).sp else (-0.1).sp,
+                            lineHeight = (baseSize * 1.18f).sp,
                             textAlign = TextAlign.Center,
-                            shadow = if (isActive) {
-                                Shadow(
-                                    color = Color.White.copy(alpha = 0.68f + linePulse.value * 0.22f),
-                                    offset = Offset.Zero,
-                                    blurRadius = 34f + linePulse.value * 14f,
-                                )
-                            } else {
-                                Shadow(
-                                    color = Color.Black.copy(alpha = 0.35f),
-                                    offset = Offset(0f, 2f),
-                                    blurRadius = 8f,
-                                )
-                            },
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.35f),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 8f,
+                            ),
                         ),
                         modifier = itemModifier,
                     )
                 }
             }
         }
-
-        // Subtle animated crystal-glass dome sheen & fresnel rim overlay (purely visual, non-blocking).
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithContent {
-                    val w = size.width
-                    val h = size.height
-                    if (w <= 0f || h <= 0f) return@drawWithContent
-                    val radius = (w.coerceAtLeast(h)) * 0.62f
-                    val center = Offset(w * 0.5f, h * 0.5f)
-
-                    // Faint curved glass highlight drifting slowly across the upper dome.
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.045f + linePulse.value * 0.035f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(w * (0.28f + rimShimmer * 0.14f), h * 0.30f),
-                            radius = radius * 0.58f,
-                        ),
-                    )
-
-                    // Soft circular lens rim glow framing the thick fisheye sphere.
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0.0f to Color.Transparent,
-                            0.68f to Color.Transparent,
-                            0.88f to Color.White.copy(alpha = 0.045f + breath * 0.025f),
-                            1.0f to Color.Black.copy(alpha = 0.34f),
-                            center = center,
-                            radius = radius,
-                        ),
-                    )
-                },
-        )
     }
 }

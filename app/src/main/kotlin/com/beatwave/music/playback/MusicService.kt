@@ -1451,10 +1451,10 @@ class MusicService :
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
-                        50_000,   // Min buffer: 50s
-                        50_000,   // Max buffer: 50s
-                        750,      // Buffer for playback: 750ms — start audio as soon as we have it
-                        2_000     // Buffer for playback after re-buffer: 2s
+                        45_000,   // Min buffer: 45s (keeps playback smooth across brief drops)
+                        60_000,   // Max buffer: 60s
+                        400,      // Buffer for playback: 400ms — start audio almost instantly
+                        1_500     // Buffer for playback after re-buffer: 1.5s — recover quickly
                     )
                     .build()
             )
@@ -3132,10 +3132,13 @@ class MusicService :
         val errorType = PlaybackErrorClassifier.classify(error, isNetworkConnected.value)
         if (handleClassifiedError(errorType, error, mediaId)) return
 
-        // For IO_UNSPECIFIED and IO_BAD_HTTP_STATUS, try recovery first
+        // For IO errors / transient network drops, always attempt recovery before stopping.
         if (error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
-            Timber.tag(TAG).d("IO error detected (${error.errorCode}), attempting recovery")
+            error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) {
+            Timber.tag(TAG).d("Transient IO/network error detected (${error.errorCode}), attempting recovery")
             errorRecovery.handleGenericIOError(mediaId)
             return
         }
@@ -3724,10 +3727,14 @@ class MusicService :
         fun prefetchUpcoming() {
             if (player.mediaItemCount == 0) return
             val index = player.currentMediaItemIndex.coerceAtLeast(0)
+            val activeBufferHealthy = player.bufferedPercentage >= 20 || player.isPlaying
             for (i in index..minOf(index + UPCOMING_PREFETCH_COUNT, player.mediaItemCount - 1)) {
                 val item = runCatching { player.getMediaItemAt(i) }.getOrNull() ?: continue
                 val mediaId = item.mediaId.takeIf { it.isNotEmpty() } ?: continue
-                prefetchStreamUrl(mediaId)
+                // Never let background upcoming prefetch compete with an actively starving current song.
+                if (i == index || activeBufferHealthy) {
+                    prefetchStreamUrl(mediaId)
+                }
                 if (i > index) {
                     item.metadata?.let { prefetchUpcomingLyrics(mediaId, it) }
                 }
