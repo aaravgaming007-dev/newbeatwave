@@ -5,20 +5,20 @@
 
 package com.beatwave.music.ui.component
 
-import android.media.MediaPlayer
-import android.net.Uri
 import android.provider.Settings
-import android.view.Gravity
-import android.widget.FrameLayout
-import android.widget.VideoView
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,18 +28,24 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import com.beatwave.music.R
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * BeatWave cold-start video intro (`R.raw.beatwave_intro`):
- * Plays centered and aspect-fit on pure black (no logo cropping), muted so it never takes
- * audio focus from music playback. Tap anywhere to skip. Smoothly fades out on completion.
- * Skipped outright when system animator scale is 0 (reduced motion).
+ * BeatWave cold-start Logo Zoom-Into-App transition:
+ * Springs the BeatWave logo cleanly into center on pure black, holds briefly,
+ * then smoothly zooms forward right into the live app underneath while fading out.
+ *
+ * Tap anywhere to skip immediately. Bypassed when system animator scale is 0.
  */
 @Composable
 fun BeatWaveIntro(onFinished: () -> Unit) {
@@ -59,78 +65,91 @@ fun BeatWaveIntro(onFinished: () -> Unit) {
         }
     }
 
-    var isVisible by remember { mutableStateOf(true) }
+    val logoScale = remember { Animatable(0.76f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val backdropAlpha = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
         if (reducedMotion) {
             safeDismiss()
             return@LaunchedEffect
         }
-        // Safety ceiling so startup can never hang if video playback stalls or errors.
-        delay(8_000L)
-        isVisible = false
+        // 1. Crisp arrival spring settle
+        coroutineScope {
+            launch {
+                logoAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                logoScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                )
+            }
+        }
+        // 2. Brief poised hold
+        delay(220L)
+        // 3. Zoom forward right through the logo into the live app
+        coroutineScope {
+            launch {
+                logoScale.animateTo(
+                    targetValue = 7.2f,
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                logoAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                backdropAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing),
+                )
+            }
+        }
+        safeDismiss()
     }
 
     if (reducedMotion) return
 
-    val alphaAnim by animateFloatAsState(
-        targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "splashVideoAlpha",
-        finishedListener = { if (!isVisible) safeDismiss() },
-    )
-
-    val videoUri = remember(context.packageName) {
-        Uri.parse("android.resource://${context.packageName}/${R.raw.beatwave_intro}")
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = alphaAnim }
+            .graphicsLayer { alpha = backdropAlpha.value }
             .background(Color.Black)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) {
-                isVisible = false
+                safeDismiss()
             },
         contentAlignment = Alignment.Center,
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                FrameLayout(ctx).apply {
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    val videoView = VideoView(ctx).apply {
-                        layoutParams = FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.MATCH_PARENT,
-                            FrameLayout.LayoutParams.MATCH_PARENT,
-                            Gravity.CENTER,
-                        )
-                        setZOrderOnTop(false)
-                        setVideoURI(videoUri)
-                        setOnPreparedListener { mp ->
-                            mp.setVolume(0f, 0f)
-                            mp.isLooping = false
-                            mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-                            start()
-                        }
-                        setOnCompletionListener {
-                            isVisible = false
-                        }
-                        setOnErrorListener { _, _, _ ->
-                            isVisible = false
-                            true
-                        }
-                    }
-                    addView(videoView)
+        Box(
+            modifier = Modifier
+                .size(116.dp)
+                .graphicsLayer {
+                    scaleX = logoScale.value
+                    scaleY = logoScale.value
+                    alpha = logoAlpha.value
                 }
-            },
-            onRelease = { container ->
-                val videoView = container.getChildAt(0) as? VideoView
-                runCatching { videoView?.stopPlayback() }
-            },
-        )
+                .clip(RoundedCornerShape(28.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.beatwave_logo),
+                contentDescription = "BeatWave Logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

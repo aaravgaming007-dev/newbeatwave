@@ -2090,10 +2090,17 @@ class MusicService :
             player.shuffleModeEnabled = false
         }
         originalQueueSize = 0
-        queue.preloadItem?.let { preloadItem ->
-            player.setMediaItem(preloadItem.toMediaItem())
-            player.prepare()
-            player.playWhenReady = playWhenReady
+        val shouldCrossfadeSwitch = cachedManualSkipCrossfade &&
+            playWhenReady &&
+            player.isPlaying &&
+            !roomPlaybackBridge.jamActive.value &&
+            !cachedBitPerfect
+        if (!shouldCrossfadeSwitch) {
+            queue.preloadItem?.let { preloadItem ->
+                player.setMediaItem(preloadItem.toMediaItem())
+                player.prepare()
+                player.playWhenReady = playWhenReady
+            }
         }
         scope.launch(SilentHandler) {
             val initialStatus =
@@ -2101,38 +2108,47 @@ class MusicService :
                     queue.getFilteredInitialStatus()
                 }
             if (requestVersion != queueRequestVersion) return@launch
-            if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return@launch
+            if (!shouldCrossfadeSwitch && queue.preloadItem != null && player.playbackState == STATE_IDLE) return@launch
             if (initialStatus.title != null) {
                 queueTitle = initialStatus.title
             }
             if (initialStatus.items.isEmpty()) return@launch
             // Record the original playlist boundary for shuffle-playlist-first.
             originalQueueSize = initialStatus.items.size
-            if (queue.preloadItem != null) {
-                player.addMediaItems(
-                    0,
-                    initialStatus.items.subList(0, initialStatus.mediaItemIndex)
-                )
-                player.addMediaItems(
-                    initialStatus.items.subList(
-                        initialStatus.mediaItemIndex + 1,
-                        initialStatus.items.size
+            val targetIdx = initialStatus.mediaItemIndex.coerceIn(0, initialStatus.items.lastIndex)
+            val crossfaded = shouldCrossfadeSwitch && crossfade?.triggerManualCrossfadeTo(
+                items = initialStatus.items,
+                targetIndex = targetIdx,
+                positionMs = initialStatus.position,
+                fadeDurationMs = (cachedManualSkipCrossfadeDurationSec * 1000f).toLong(),
+            ) == true
+            if (!crossfaded) {
+                if (queue.preloadItem != null && !shouldCrossfadeSwitch) {
+                    player.addMediaItems(
+                        0,
+                        initialStatus.items.subList(0, initialStatus.mediaItemIndex)
                     )
-                )
-            } else {
-                player.setMediaItems(
-                    initialStatus.items,
-                    initialStatus.mediaItemIndex.coerceAtLeast(0),
-                    initialStatus.position,
-                )
-                player.prepare()
-                player.playWhenReady = playWhenReady
+                    player.addMediaItems(
+                        initialStatus.items.subList(
+                            initialStatus.mediaItemIndex + 1,
+                            initialStatus.items.size
+                        )
+                    )
+                } else {
+                    player.setMediaItems(
+                        initialStatus.items,
+                        targetIdx,
+                        initialStatus.position,
+                    )
+                    player.prepare()
+                    player.playWhenReady = playWhenReady
+                }
             }
 
             // Prefetch current and next stream URLs off the loader thread.
             streamResolver.prefetchUpcoming()
 
-            if (player.shuffleModeEnabled) {
+            if (!crossfaded && player.shuffleModeEnabled) {
                 val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                 applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
             }

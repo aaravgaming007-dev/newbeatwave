@@ -7,6 +7,7 @@ package com.beatwave.music.ui.component
 
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -19,6 +20,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,13 +28,55 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.HeartBroken
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Nightlife
+import androidx.compose.material.icons.rounded.NightlightRound
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.SentimentSatisfied
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +88,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -54,6 +100,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -70,11 +117,12 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /**
- * Clean thick barrel-lens fisheye AGSL shader (API 33+):
- * - Strong radial spherical warp bending the actual lyric glyph pixels
- * - Edge-only radial depth-of-field blur (active center stays razor-sharp)
- * - Subtle chromatic dispersion near the outer lens rim only
- * - Strict bounds clamping so corners NEVER turn white or bleed artifacts
+ * Wide, thick convex-lens fisheye AGSL shader (API 33+):
+ * - Keeps the entire active center region (r < 0.44) 100% razor-sharp pure white
+ *   with ZERO orange/blue chromatic fringe.
+ * - Curves far outer lines symmetrically top and bottom with smooth barrel distortion,
+ *   soft depth-of-field blur, and subtle rim-only chromatic dispersion.
+ * - Strictly transparent outside [0, 1] bounds so corners never show white artifacts.
  */
 private const val FISHEYE_AGSL_SHADER = """
     uniform shader content;
@@ -91,105 +139,88 @@ private const val FISHEYE_AGSL_SHADER = """
         float r2 = dot(p, p);
         float r = sqrt(r2);
 
-        // Thick convex spherical warp with gentle animated breathing.
-        float k1 = strength + pulse * 0.14;
-        float k2 = (strength * 0.78) + pulse * 0.10;
+        // Wide, thick convex barrel curve.
+        float k1 = strength + pulse * 0.10;
+        float k2 = (strength * 0.72) + pulse * 0.08;
         float factor = 1.0 + k1 * r2 + k2 * r2 * r2;
         float2 warped = centered * factor;
 
-        // Edge-only optical chromatic aberration (zero white corners).
-        float edge = clamp(pow(max(r, 0.0001), 1.7) * 2.0, 0.0, 1.0);
-        float2 shift = centered * ((chromatic + pulse * 0.008) * edge);
+        // Rim-only prism fringe: ZERO color split anywhere near the active center line.
+        float edge = smoothstep(0.46, 0.96, r);
+        float2 shift = centered * ((chromatic + pulse * 0.005) * edge);
 
         float2 uvR = warped + shift + 0.5;
         float2 uvG = warped + 0.5;
         float2 uvB = warped - shift + 0.5;
 
-        // Strictly transparent outside the lens bounds — prevents any white corner artifacts.
         if (uvG.x <= 0.0 || uvG.x >= 1.0 || uvG.y <= 0.0 || uvG.y >= 1.0) {
             return half4(0.0);
         }
 
-        // Light edge-only radial depth-of-field blur.
-        float blurAmt = edge * 2.2;
-        float2 tOff = float2(blurAmt, blurAmt * 0.55);
-        half4 colCenter = content.eval(uvG * resolution);
-        half4 colB1 = content.eval(clamp(uvG * resolution + tOff, float2(0.0), resolution));
-        half4 colB2 = content.eval(clamp(uvG * resolution - tOff, float2(0.0), resolution));
-        half4 colG = mix(colCenter, (colCenter * 0.5 + colB1 * 0.25 + colB2 * 0.25), edge * 0.60);
-
-        half rChan = (uvR.x > 0.0 && uvR.x < 1.0 && uvR.y > 0.0 && uvR.y < 1.0)
+        half4 colG = content.eval(uvG * resolution);
+        half rChan = (edge > 0.01 && uvR.x > 0.0 && uvR.x < 1.0 && uvR.y > 0.0 && uvR.y < 1.0)
             ? content.eval(uvR * resolution).r : colG.r;
-        half bChan = (uvB.x > 0.0 && uvB.x < 1.0 && uvB.y > 0.0 && uvB.y < 1.0)
+        half bChan = (edge > 0.01 && uvB.x > 0.0 && uvB.x < 1.0 && uvB.y > 0.0 && uvB.y < 1.0)
             ? content.eval(uvB * resolution).b : colG.b;
 
-        float vignette = smoothstep(1.02, 0.30, r * 1.10);
+        float vignette = smoothstep(1.08, 0.36, r * 1.06);
         return half4(rChan, colG.g, bChan, colG.a) * vignette;
     }
 """
 
-/** Maps English + Hindi/Hinglish lyric keywords to a small subtle accent emoji. */
-private val KEYWORD_EMOJIS: List<Pair<Regex, String>> = listOf(
-    Regex("""\b(suitcase|luggage|bag|bags|baggage|pack|packing|packed|basta|samaan)\b""", RegexOption.IGNORE_CASE) to "🧳",
-    Regex("""\b(airplane|aeroplane|plane|flight|fly|flying|flew|wings|airport|hawai|udaan|udna|udd)\b""", RegexOption.IGNORE_CASE) to "✈️",
-    Regex("""\b(passport|ticket|visa|travel|trip|journey|tour|safar|musafir|raahi)\b""", RegexOption.IGNORE_CASE) to "🎫",
-    Regex("""\b(sun|sunny|sunlight|sunshine|sooraj|suraj|dhoop)\b""", RegexOption.IGNORE_CASE) to "☀️",
-    Regex("""\b(sunset|sunrise|dawn|dusk|shaam|subah)\b""", RegexOption.IGNORE_CASE) to "🌅",
-    Regex("""\b(moon|moonlight|chaand|chand|chandni)\b""", RegexOption.IGNORE_CASE) to "🌙",
-    Regex("""\b(star|stars|starlight|tara|taara|sitara|sitare)\b""", RegexOption.IGNORE_CASE) to "⭐",
-    Regex("""\b(love|heart|loved|loving|dil|pyaar|pyar|ishq|mohabbat)\b""", RegexOption.IGNORE_CASE) to "❤️",
-    Regex("""\b(heartbreak|broken|cry|tears|dard|aansu|ansu|rona|toota)\b""", RegexOption.IGNORE_CASE) to "💔",
-    Regex("""\b(fire|flame|burn|burning|lit|aag|jwal|jal)\b""", RegexOption.IGNORE_CASE) to "🔥",
-    Regex("""\b(rain|rainy|raining|storm|baarish|barish|barsaat|boond)\b""", RegexOption.IGNORE_CASE) to "🌧️",
-    Regex("""\b(thunder|lightning|bijli|toofan)\b""", RegexOption.IGNORE_CASE) to "⚡",
-    Regex("""\b(snow|winter|cold|ice|barf|sardi|thand)\b""", RegexOption.IGNORE_CASE) to "❄️",
-    Regex("""\b(night|midnight|raat|raatein|andhera)\b""", RegexOption.IGNORE_CASE) to "🌃",
-    Regex("""\b(city|lights|street|town|shehar|shahar|gali)\b""", RegexOption.IGNORE_CASE) to "🏙️",
-    Regex("""\b(home|house|ghar|aashiyana)\b""", RegexOption.IGNORE_CASE) to "🏠",
-    Regex("""\b(dream|dreams|dreaming|sapna|sapne|khwaab|khwab)\b""", RegexOption.IGNORE_CASE) to "✨",
-    Regex("""\b(ocean|sea|waves|wave|beach|samundar|saagar|sagar|lehar|kinara)\b""", RegexOption.IGNORE_CASE) to "🌊",
-    Regex("""\b(mountain|mountains|hill|hills|peak|pahaad|pahad|parvat)\b""", RegexOption.IGNORE_CASE) to "⛰️",
-    Regex("""\b(wind|breeze|air|hawa|hawaa)\b""", RegexOption.IGNORE_CASE) to "🌬️",
-    Regex("""\b(flower|rose|bloom|phool|gulab)\b""", RegexOption.IGNORE_CASE) to "🌹",
-    Regex("""\b(butterfly|butterflies|titli)\b""", RegexOption.IGNORE_CASE) to "🦋",
-    Regex("""\b(bird|birds|parinda|panchi)\b""", RegexOption.IGNORE_CASE) to "🕊️",
-    Regex("""\b(smile|happy|laugh|joy|khushi|hansi|muskaan|muskan)\b""", RegexOption.IGNORE_CASE) to "😊",
-    Regex("""\b(eye|eyes|aankh|aankhein|naina|nazar)\b""", RegexOption.IGNORE_CASE) to "👀",
-    Regex("""\b(kiss|lips|honth|chumma)\b""", RegexOption.IGNORE_CASE) to "💋",
-    Regex("""\b(music|song|melody|beat|gaana|geet|dhun|sangeet)\b""", RegexOption.IGNORE_CASE) to "🎵",
-    Regex("""\b(dance|party|vibe|nach|naach|bhangra)\b""", RegexOption.IGNORE_CASE) to "💃",
-    Regex("""\b(phone|call|ring|text|message)\b""", RegexOption.IGNORE_CASE) to "📱",
-    Regex("""\b(photo|picture|camera|tasveer|yaad|yaadein|memories)\b""", RegexOption.IGNORE_CASE) to "📸",
-    Regex("""\b(coffee|chai|tea|cup)\b""", RegexOption.IGNORE_CASE) to "☕",
-    Regex("""\b(wine|drink|cheers|jaam|nashaa|nasha)\b""", RegexOption.IGNORE_CASE) to "🥂",
-    Regex("""\b(time|clock|forever|waqt|samay|pal)\b""", RegexOption.IGNORE_CASE) to "⏳",
-    Regex("""\b(world|earth|duniya|jahaan|jahan)\b""", RegexOption.IGNORE_CASE) to "🌍",
-    Regex("""\b(life|alive|zindagi|jeena)\b""", RegexOption.IGNORE_CASE) to "💫",
-    Regex("""\b(sky|cloud|clouds|aasman|aasmaan|badal|baadal)\b""", RegexOption.IGNORE_CASE) to "☁️",
-    Regex("""\b(rainbow|rang|indradhanush)\b""", RegexOption.IGNORE_CASE) to "🌈",
-    Regex("""\b(car|drive|driving|road|highway|gaadi|sadak)\b""", RegexOption.IGNORE_CASE) to "🚗",
-    Regex("""\b(train|rail|station|track)\b""", RegexOption.IGNORE_CASE) to "🚆",
-    Regex("""\b(rocket|space|galaxy|mars|universe)\b""", RegexOption.IGNORE_CASE) to "🚀",
-    Regex("""\b(king|crown|queen|raja|rani|boss)\b""", RegexOption.IGNORE_CASE) to "👑",
-    Regex("""\b(money|cash|gold|diamond|paisa|sona|heera)\b""", RegexOption.IGNORE_CASE) to "💎",
-    Regex("""\b(angel|heaven|jannat|farishta)\b""", RegexOption.IGNORE_CASE) to "👼",
-    Regex("""\b(magic|spell|jadoo|jadu)\b""", RegexOption.IGNORE_CASE) to "🪄",
-    Regex("""\b(ghost|shadow|saaya|saya)\b""", RegexOption.IGNORE_CASE) to "👻",
-    Regex("""\b(sleep|bed|tired|neend|soja|sone)\b""", RegexOption.IGNORE_CASE) to "😴",
+/** Maps English + Hinglish + Devanagari keywords to crisp monochrome vector icons (Lucide-style). */
+private val KEYWORD_ICONS: List<Pair<Regex, ImageVector>> = listOf(
+    Regex("""\b(suitcase|luggage|bag|bags|baggage|pack|packing|packed|basta|samaan)\b|सूटकेस|बैग|सामान|बस्ता""", RegexOption.IGNORE_CASE) to Icons.Rounded.Luggage,
+    Regex("""\b(airplane|aeroplane|plane|flight|fly|flying|flew|wings|airport|hawai|udaan|udna|udd|safar|travel|journey|trip)\b|जहाज़|जहाज|उड़ान|हवाई|सफ़र|सफर""", RegexOption.IGNORE_CASE) to Icons.Rounded.Flight,
+    Regex("""\b(sun|sunny|sunlight|sunshine|sooraj|suraj|dhoop)\b|सूरज|धूप""", RegexOption.IGNORE_CASE) to Icons.Rounded.WbSunny,
+    Regex("""\b(sunset|sunrise|dawn|dusk|shaam|subah)\b|शाम|सुबह""", RegexOption.IGNORE_CASE) to Icons.Rounded.WbTwilight,
+    Regex("""\b(moon|moonlight|chaand|chand|chandni)\b|चाँद|चांद|चांदनी""", RegexOption.IGNORE_CASE) to Icons.Rounded.NightlightRound,
+    Regex("""\b(star|stars|starlight|tara|taara|sitara|sitare)\b|तारा|तारे|सितारा|सितारे""", RegexOption.IGNORE_CASE) to Icons.Rounded.Star,
+    Regex("""\b(love|heart|loved|loving|dil|pyaar|pyar|ishq|mohabbat)\b|दिल|प्यार|इश्क़|इश्क|मोहब्बत|छाती""", RegexOption.IGNORE_CASE) to Icons.Rounded.Favorite,
+    Regex("""\b(heartbreak|broken|cry|tears|dard|aansu|ansu|rona|toota|tanhai)\b|दर्द|आँसू|आंसू|रोना|तन्हाई|टूटा""", RegexOption.IGNORE_CASE) to Icons.Rounded.HeartBroken,
+    Regex("""\b(fire|flame|burn|burning|lit|aag|jwal|jal)\b|आग|जल""", RegexOption.IGNORE_CASE) to Icons.Rounded.LocalFireDepartment,
+    Regex("""\b(rain|rainy|raining|storm|baarish|barish|barsaat|boond)\b|बारिश|बरसात|बूँद""", RegexOption.IGNORE_CASE) to Icons.Rounded.WaterDrop,
+    Regex("""\b(thunder|lightning|bijli|toofan)\b|बिजली|तूफ़ान|तूफान""", RegexOption.IGNORE_CASE) to Icons.Rounded.Bolt,
+    Regex("""\b(snow|winter|cold|ice|barf|sardi|thand)\b|बर्फ़|बर्फ|सर्दी|ठंड""", RegexOption.IGNORE_CASE) to Icons.Rounded.AcUnit,
+    Regex("""\b(city|lights|street|town|shehar|shahar|gali)\b|शहर|गली""", RegexOption.IGNORE_CASE) to Icons.Rounded.LocationCity,
+    Regex("""\b(home|house|ghar|aashiyana)\b|घर""", RegexOption.IGNORE_CASE) to Icons.Rounded.Home,
+    Regex("""\b(dream|dreams|dreaming|sapna|sapne|khwaab|khwab|magic|jadoo)\b|सपना|सपने|ख़्वाब|ख्वाब|जादू""", RegexOption.IGNORE_CASE) to Icons.Rounded.AutoAwesome,
+    Regex("""\b(ocean|sea|waves|wave|beach|samundar|saagar|sagar|lehar|kinara)\b|समुंदर|सागर|लहर|किनारा""", RegexOption.IGNORE_CASE) to Icons.Rounded.Waves,
+    Regex("""\b(mountain|mountains|hill|hills|peak|pahaad|pahad|parvat)\b|पहाड़|पर्वत""", RegexOption.IGNORE_CASE) to Icons.Rounded.Terrain,
+    Regex("""\b(wind|breeze|air|hawa|hawaa)\b|हवा""", RegexOption.IGNORE_CASE) to Icons.Rounded.Air,
+    Regex("""\b(flower|rose|bloom|phool|gulab)\b|फूल|गुलाब""", RegexOption.IGNORE_CASE) to Icons.Rounded.LocalFlorist,
+    Regex("""\b(smile|happy|laugh|joy|khushi|hansi|muskaan|muskan)\b|खुशी|हँसी|मुस्कान""", RegexOption.IGNORE_CASE) to Icons.Rounded.SentimentSatisfied,
+    Regex("""\b(eye|eyes|aankh|aankhein|naina|nazar)\b|आँख|आंख|नैन|नज़र""", RegexOption.IGNORE_CASE) to Icons.Rounded.Visibility,
+    Regex("""\b(music|song|melody|beat|gaana|geet|dhun|sangeet)\b|गीत|गाना|धुन|संगीत|गीताँ""", RegexOption.IGNORE_CASE) to Icons.Rounded.MusicNote,
+    Regex("""\b(dance|party|vibe|nach|naach|bhangra)\b|नाच""", RegexOption.IGNORE_CASE) to Icons.Rounded.Nightlife,
+    Regex("""\b(phone|call|ring|text|message)\b|फ़ोन|फोन""", RegexOption.IGNORE_CASE) to Icons.Rounded.Smartphone,
+    Regex("""\b(photo|picture|camera|tasveer|yaad|yaadein|memories)\b|याद|यादें|तस्वीर""", RegexOption.IGNORE_CASE) to Icons.Rounded.PhotoCamera,
+    Regex("""\b(coffee|chai|tea|cup)\b|चाय|कॉफ़ी""", RegexOption.IGNORE_CASE) to Icons.Rounded.LocalCafe,
+    Regex("""\b(time|clock|forever|waqt|samay|pal)\b|वक़्त|वक्त|समय|पल""", RegexOption.IGNORE_CASE) to Icons.Rounded.HourglassEmpty,
+    Regex("""\b(world|earth|duniya|jahaan|jahan)\b|दुनिया|जहाँ|जहान""", RegexOption.IGNORE_CASE) to Icons.Rounded.Public,
+    Regex("""\b(sky|cloud|clouds|aasman|aasmaan|badal|baadal)\b|आसमान|बादल""", RegexOption.IGNORE_CASE) to Icons.Rounded.Cloud,
+    Regex("""\b(car|drive|driving|road|highway|gaadi|sadak)\b|गाड़ी|सड़क""", RegexOption.IGNORE_CASE) to Icons.Rounded.DirectionsCar,
+    Regex("""\b(train|rail|station|track)\b|ट्रेन|रेल""", RegexOption.IGNORE_CASE) to Icons.Rounded.Train,
+    Regex("""\b(rocket|space|galaxy|universe)\b|रॉकेट""", RegexOption.IGNORE_CASE) to Icons.Rounded.RocketLaunch,
+    Regex("""\b(king|crown|queen|raja|rani|boss)\b|राजा|रानी""", RegexOption.IGNORE_CASE) to Icons.Rounded.WorkspacePremium,
+    Regex("""\b(money|cash|gold|diamond|paisa|sona|heera)\b|पैसा|सोना|हीरा""", RegexOption.IGNORE_CASE) to Icons.Rounded.Diamond,
+    Regex("""\b(sleep|night|midnight|raat|raatein|neend)\b|रात|नींद""", RegexOption.IGNORE_CASE) to Icons.Rounded.Bedtime,
 )
 
-private fun lyricEmojiFor(text: String): String? {
-    for ((regex, emoji) in KEYWORD_EMOJIS) {
-        if (regex.containsMatchIn(text)) return emoji
+private fun lyricIconFor(text: String): ImageVector? {
+    for ((regex, icon) in KEYWORD_ICONS) {
+        if (regex.containsMatchIn(text)) return icon
     }
     return null
 }
 
 /**
- * Thick animated fisheye-lens lyrics renderer with:
- * - Zero white-corner artifacts (strict AGSL bounds + clean dark edge fade)
- * - Word-by-word enlarged pop synced to real word timestamps (or proportional fallback)
- * - Small contextual English + Hinglish keyword emojis (e.g. `sun`/`sooraj` → ☀️)
+ * Editorial kinetic fisheye-lens lyrics renderer:
+ * - Dead-center vertical lock (re-centers even after the active line expands to multiple rows).
+ * - Razor-sharp pure white active line; surrounding lines softly blurred & spherically curved.
+ * - Kinetic word-by-word spotlight inspired by poster typography: alternating solid white
+ *   cutout pill (inverted ink), crisp underline sweep, and oversized bold scale pop.
+ * - Clean monochrome vector icons matched to English, Hinglish, and Devanagari keywords.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -208,9 +239,9 @@ fun FisheyeLyrics(
     var currentIndex by remember(lines, isSynced) { mutableIntStateOf(-1) }
     var currentPositionMs by remember(lines, isSynced) { mutableLongStateOf(0L) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var activeItemHeightPx by remember { mutableIntStateOf(0) }
     val viewportHeightPx = viewportSize.height
 
-    val supportsShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val fisheyeShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(FISHEYE_AGSL_SHADER) }.getOrNull()
@@ -224,7 +255,7 @@ fun FisheyeLyrics(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "fisheyeBreathVal",
@@ -249,26 +280,28 @@ fun FisheyeLyrics(
         linePulse.animateTo(
             targetValue = 0f,
             animationSpec = spring(
-                dampingRatio = 0.58f,
+                dampingRatio = 0.60f,
                 stiffness = Spring.StiffnessLow,
             ),
         )
     }
 
-    LaunchedEffect(currentIndex, autoScrollEnabled, viewportHeightPx) {
+    // Re-center whenever the active line changes OR its measured height updates (fixes wrapping shift).
+    LaunchedEffect(currentIndex, autoScrollEnabled, viewportHeightPx, activeItemHeightPx) {
         if (!autoScrollEnabled || !isSynced || currentIndex < 0 || viewportHeightPx <= 0) return@LaunchedEffect
         val itemSize = listState.layoutInfo.visibleItemsInfo
             .firstOrNull { it.index == currentIndex }?.size
-            ?: with(density) { (fontSize * 1.4f).dp.roundToPx() }
-        // Scroll so the active lyric line sits dead-center in the fisheye lens.
+            ?.takeIf { it > 0 }
+            ?: activeItemHeightPx.takeIf { it > 0 }
+            ?: with(density) { (fontSize * 1.55f).dp.roundToPx() }
         listState.animateScrollToItem(
             index = currentIndex,
             scrollOffset = -((viewportHeightPx - itemSize) / 2),
         )
     }
 
-    val verticalPadDp = with(density) { (viewportHeightPx * 0.44f).toDp() }.coerceAtLeast(180.dp)
-    val combinedPulse = (breath * 0.30f + linePulse.value * 0.80f).coerceIn(0f, 1.2f)
+    val verticalPadDp = with(density) { (viewportHeightPx * 0.50f).toDp() }.coerceAtLeast(220.dp)
+    val combinedPulse = (breath * 0.25f + linePulse.value * 0.75f).coerceIn(0f, 1.15f)
 
     val lensRenderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         fisheyeShader != null &&
@@ -280,8 +313,8 @@ fun FisheyeLyrics(
             viewportSize.width.toFloat(),
             viewportSize.height.toFloat(),
         )
-        fisheyeShader.setFloatUniform("strength", 1.32f)
-        fisheyeShader.setFloatUniform("chromatic", 0.026f)
+        fisheyeShader.setFloatUniform("strength", 1.24f)
+        fisheyeShader.setFloatUniform("chromatic", 0.018f)
         fisheyeShader.setFloatUniform("pulse", combinedPulse)
         AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
             .asComposeRenderEffect()
@@ -303,8 +336,8 @@ fun FisheyeLyrics(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.15f to Color.Black,
-                        0.85f to Color.Black,
+                        0.12f to Color.Black,
+                        0.88f to Color.Black,
                         1.0f to Color.Transparent,
                     ),
                     blendMode = BlendMode.DstIn,
@@ -313,8 +346,8 @@ fun FisheyeLyrics(
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = verticalPadDp),
-            verticalArrangement = Arrangement.spacedBy(if (supportsShader) 22.dp else 24.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = verticalPadDp),
+            verticalArrangement = Arrangement.spacedBy(26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -332,17 +365,17 @@ fun FisheyeLyrics(
                     label = "fisheyeActiveBoost",
                 )
                 val inkColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.56f),
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.44f),
                     animationSpec = tween(durationMillis = 180),
                     label = "fisheyeInk",
                 )
 
-                val baseSize = fontSize.coerceIn(20f, 38f)
+                val baseSize = fontSize.coerceIn(24f, 42f)
                 val timedWords = remember(entry) { entry.wordsWithSpacing() }
                 val fallbackWords = remember(entry.text) {
                     entry.text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
                 }
-                val emoji = remember(entry.text) { lyricEmojiFor(entry.text) }
+                val iconVec = remember(entry.text) { lyricIconFor(entry.text) }
 
                 val lineStartMs = entry.time
                 val lineEndMs = lines.getOrNull(index + 1)?.time ?: (entry.time + 3_500L)
@@ -350,6 +383,17 @@ fun FisheyeLyrics(
 
                 val itemModifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (isActive) {
+                            Modifier.onSizeChanged { size ->
+                                if (size.height > 0 && abs(size.height - activeItemHeightPx) > 4) {
+                                    activeItemHeightPx = size.height
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
                     .graphicsLayer {
                         val vh = viewportHeightPx.toFloat().coerceAtLeast(1f)
                         val centerY = vh / 2f
@@ -364,19 +408,29 @@ fun FisheyeLyrics(
                         val barrel = absDist * absDist
 
                         if (lensRenderEffect != null) {
-                            val pop = (1.18f - 0.30f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
-                            scaleX = pop.coerceIn(0.84f, 1.34f)
-                            scaleY = pop.coerceIn(0.84f, 1.34f)
-                            alpha = (1f - absDist.pow(1.4f) * 0.72f).coerceIn(0.28f, 1f)
+                            val pop = (1.16f - 0.30f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
+                            scaleX = pop.coerceIn(0.80f, 1.32f)
+                            scaleY = pop.coerceIn(0.80f, 1.32f)
+                            alpha = if (isActive) 1f else (0.78f - absDist.pow(1.25f) * 0.56f).coerceIn(0.18f, 0.78f)
                         } else {
-                            val lensScale = (1.36f - 0.80f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
-                            scaleX = lensScale.coerceIn(0.50f, 1.46f)
-                            scaleY = (lensScale * (1f - 0.28f * barrel)).coerceIn(0.36f, 1.46f)
-                            rotationX = (-normDist * 54f).coerceIn(-64f, 64f)
-                            translationY = -(normDist * barrel) * (vh * 0.18f)
-                            cameraDistance = 9f * density.density
+                            val lensScale = (1.30f - 0.74f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
+                            scaleX = lensScale.coerceIn(0.52f, 1.42f)
+                            scaleY = (lensScale * (1f - 0.24f * barrel)).coerceIn(0.38f, 1.42f)
+                            rotationX = (-normDist * 48f).coerceIn(-60f, 60f)
+                            translationY = -(normDist * barrel) * (vh * 0.16f)
+                            cameraDistance = 10f * density.density
                             transformOrigin = TransformOrigin.Center
-                            alpha = (1f - absDist.pow(1.18f) * 0.88f).coerceIn(0.12f, 1f)
+                            alpha = if (isActive) 1f else (0.76f - absDist.pow(1.18f) * 0.62f).coerceIn(0.14f, 0.76f)
+                        }
+
+                        // Real optical depth-of-field blur on non-active lines (Android 12+).
+                        renderEffect = if (!isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val blurPx = ((absDist * 9f) + 2.2f).coerceIn(1.5f, 12f)
+                            AndroidRenderEffect
+                                .createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL)
+                                .asComposeRenderEffect()
+                        } else {
+                            null
                         }
                     }
                     .clickable(
@@ -385,7 +439,7 @@ fun FisheyeLyrics(
                     ) {
                         onSeek(entry.time.toInt())
                     }
-                    .padding(vertical = 5.dp)
+                    .padding(vertical = 4.dp)
 
                 if (isActive && (timedWords.isNotEmpty() || fallbackWords.isNotEmpty())) {
                     val wordsCount = if (timedWords.isNotEmpty()) timedWords.size else fallbackWords.size
@@ -397,121 +451,134 @@ fun FisheyeLyrics(
                     FlowRow(
                         modifier = itemModifier,
                         horizontalArrangement = Arrangement.Center,
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
+                        val renderWord: @Composable (Int, String, Boolean, Boolean) -> Unit =
+                            { wIdx, wordText, isWordActive, isWordPast ->
+                                val wordScale by animateFloatAsState(
+                                    targetValue = if (isWordActive) 1.18f else 1.0f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.56f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                    label = "kineticWordScale",
+                                )
+                                // Alternate kinetic poster styles matching the reference video:
+                                // 0 = solid white cutout pill (inverted ink), 1 = bold white underline, 2 = clean bold pop.
+                                val styleKind = (index + wIdx) % 3
+                                val usePill = isWordActive && styleKind == 0
+                                val useUnderline = isWordActive && styleKind == 1
+
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = wordScale
+                                            scaleY = wordScale
+                                        }
+                                        .padding(horizontal = 2.dp)
+                                        .then(
+                                            if (usePill) {
+                                                Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color.White)
+                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            } else if (useUnderline) {
+                                                Modifier.drawBehind {
+                                                    val stroke = 4.dp.toPx()
+                                                    drawLine(
+                                                        color = Color.White,
+                                                        start = Offset(0f, size.height - stroke * 0.35f),
+                                                        end = Offset(size.width, size.height - stroke * 0.35f),
+                                                        strokeWidth = stroke,
+                                                    )
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                ) {
+                                    BasicText(
+                                        text = if (usePill) wordText.trim() else wordText,
+                                        style = TextStyle(
+                                            color = when {
+                                                usePill -> Color(0xFF0E1116)
+                                                isWordActive -> Color.White
+                                                isWordPast -> Color.White.copy(alpha = 0.90f)
+                                                else -> Color.White.copy(alpha = 0.46f)
+                                            },
+                                            fontFamily = fontFamily,
+                                            fontWeight = if (isWordActive) FontWeight.Black else FontWeight.ExtraBold,
+                                            fontSize = baseSize.sp,
+                                            lineHeight = (baseSize * 1.12f).sp,
+                                            letterSpacing = if (isWordActive) (-0.5).sp else (-0.25).sp,
+                                            shadow = if (isWordActive && !usePill) {
+                                                Shadow(
+                                                    color = Color.White.copy(alpha = 0.42f),
+                                                    offset = Offset.Zero,
+                                                    blurRadius = 18f,
+                                                )
+                                            } else null,
+                                        ),
+                                    )
+                                }
+                            }
+
                         if (timedWords.isNotEmpty()) {
                             timedWords.forEachIndexed { wIdx, w ->
                                 val isWordActive = posSec in w.startTime..w.endTime ||
                                     (posSec >= w.startTime && wIdx == timedWords.lastIndex)
                                 val isWordPast = posSec > w.endTime
-                                val wordScale by animateFloatAsState(
-                                    targetValue = if (isWordActive) 1.24f else 1.0f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.56f,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                                    label = "wordScale",
-                                )
-                                BasicText(
-                                    text = w.text,
-                                    style = TextStyle(
-                                        color = when {
-                                            isWordActive -> Color.White
-                                            isWordPast -> Color.White.copy(alpha = 0.88f)
-                                            else -> Color.White.copy(alpha = 0.52f)
-                                        },
-                                        fontFamily = fontFamily,
-                                        fontWeight = if (isWordActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                        fontSize = baseSize.sp,
-                                        lineHeight = (baseSize * 1.22f).sp,
-                                        letterSpacing = if (isWordActive) (-0.3).sp else 0.sp,
-                                        shadow = if (isWordActive) {
-                                            Shadow(
-                                                color = Color.White.copy(alpha = 0.72f),
-                                                offset = Offset.Zero,
-                                                blurRadius = 30f,
-                                            )
-                                        } else null,
-                                    ),
-                                    modifier = Modifier
-                                        .graphicsLayer {
-                                            scaleX = wordScale
-                                            scaleY = wordScale
-                                        }
-                                        .padding(horizontal = 2.dp),
-                                )
+                                renderWord(wIdx, w.text, isWordActive, isWordPast)
                             }
                         } else {
                             fallbackWords.forEachIndexed { wIdx, wordText ->
                                 val isWordActive = wIdx == estimatedActiveWordIdx
                                 val isWordPast = wIdx < estimatedActiveWordIdx
-                                val wordScale by animateFloatAsState(
-                                    targetValue = if (isWordActive) 1.22f else 1.0f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.58f,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                                    label = "wordScaleFallback",
-                                )
-                                BasicText(
-                                    text = "$wordText ",
-                                    style = TextStyle(
-                                        color = when {
-                                            isWordActive -> Color.White
-                                            isWordPast -> Color.White.copy(alpha = 0.88f)
-                                            else -> Color.White.copy(alpha = 0.55f)
-                                        },
-                                        fontFamily = fontFamily,
-                                        fontWeight = if (isWordActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                        fontSize = baseSize.sp,
-                                        lineHeight = (baseSize * 1.22f).sp,
-                                        shadow = if (isWordActive) {
-                                            Shadow(
-                                                color = Color.White.copy(alpha = 0.70f),
-                                                offset = Offset.Zero,
-                                                blurRadius = 28f,
-                                            )
-                                        } else null,
-                                    ),
-                                    modifier = Modifier
-                                        .graphicsLayer {
-                                            scaleX = wordScale
-                                            scaleY = wordScale
-                                        }
-                                        .padding(horizontal = 1.dp),
-                                )
+                                renderWord(wIdx, "$wordText ", isWordActive, isWordPast)
                             }
                         }
-                        if (emoji != null) {
-                            BasicText(
-                                text = " $emoji",
-                                style = TextStyle(
-                                    fontSize = (baseSize * 0.72f).sp,
-                                    lineHeight = (baseSize * 1.15f).sp,
-                                ),
-                                modifier = Modifier.padding(start = 3.dp),
+
+                        if (iconVec != null) {
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = iconVec,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier
+                                    .size((baseSize * 0.72f).dp)
+                                    .align(Alignment.CenterVertically),
                             )
                         }
                     }
                 } else {
-                    val displayText = if (emoji != null) "${entry.text} $emoji" else entry.text
-                    BasicText(
-                        text = displayText,
-                        style = TextStyle(
-                            color = inkColor,
-                            fontFamily = fontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = baseSize.sp,
-                            lineHeight = (baseSize * 1.18f).sp,
-                            textAlign = TextAlign.Center,
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.35f),
-                                offset = Offset(0f, 2f),
-                                blurRadius = 8f,
-                            ),
-                        ),
+                    Row(
                         modifier = itemModifier,
-                    )
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            text = entry.text,
+                            style = TextStyle(
+                                color = inkColor,
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (baseSize * 0.92f).sp,
+                                lineHeight = (baseSize * 1.12f).sp,
+                                letterSpacing = (-0.25).sp,
+                                textAlign = TextAlign.Center,
+                            ),
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (iconVec != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = iconVec,
+                                contentDescription = null,
+                                tint = inkColor,
+                                modifier = Modifier.size((baseSize * 0.58f).dp),
+                            )
+                        }
+                    }
                 }
             }
         }

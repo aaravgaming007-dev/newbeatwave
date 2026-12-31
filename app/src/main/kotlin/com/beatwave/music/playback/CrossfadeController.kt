@@ -233,6 +233,61 @@ class CrossfadeController(
         )
     }
 
+    /**
+     * Starts an immediate dual-player crossfade from the currently playing song
+     * into an arbitrary new queue/playlist (e.g. tapping a song from another playlist or search).
+     */
+    fun triggerManualCrossfadeTo(
+        items: List<MediaItem>,
+        targetIndex: Int,
+        positionMs: Long = 0L,
+        fadeDurationMs: Long,
+    ): Boolean {
+        if (!allowed() || items.isEmpty()) return false
+        val out = active()
+        if (!out.isPlaying) return false
+        if (phase != Phase.IDLE) {
+            bail()
+            return false
+        }
+        val into = standby()
+        if (out === into) return false
+        val safeIndex = targetIndex.coerceIn(0, items.lastIndex)
+        val clampedFade = fadeDurationMs.coerceIn(500L, 12_000L)
+
+        endTail()
+        fadeMs = clampedFade
+        fadeEndMs = out.currentPosition + clampedFade
+        smartFadeActive = false
+        manualFadeActive = true
+        incomingCueTimeMs = positionMs.coerceAtLeast(0L)
+        incomingPlaybackRate = 1.0
+        lastTempoUpdateAt = 0L
+        render = Render()
+        armDeadline = SystemClock.elapsedRealtime() + ARM_TIMEOUT_MS
+        handedOff = false
+        outgoing = out
+        incoming = into
+        queuedItemCount = items.size
+
+        Log.d(
+            TAG,
+            "arm manual queue-switch fade=${clampedFade}ms target=$safeIndex/${items.size} at=${out.currentPosition}ms",
+        )
+
+        into.skipSilenceEnabled = out.skipSilenceEnabled
+        into.repeatMode = out.repeatMode
+        into.shuffleModeEnabled = out.shuffleModeEnabled
+        into.playbackParameters = PlaybackParameters(AppSettings.playbackSpeed.value, 1f)
+        into.volume = 0f
+        into.setMediaItems(items, safeIndex, incomingCueTimeMs)
+        into.playWhenReady = false
+        into.prepare()
+
+        phase = Phase.ARMING
+        return true
+    }
+
     private fun tick() {
         if (!allowed()) {
             if (phase != Phase.IDLE) finish()
