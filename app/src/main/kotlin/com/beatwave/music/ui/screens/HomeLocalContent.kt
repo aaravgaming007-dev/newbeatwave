@@ -196,8 +196,8 @@ internal fun LazyListScope.localHomeContent(
                         model = thumbnailUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        placeholder = painterResource(R.drawable.thumbnail_fallback),
-                        error = painterResource(R.drawable.thumbnail_fallback),
+                        placeholder = painterResource(R.drawable.beatwave_logo),
+                        error = painterResource(R.drawable.beatwave_logo),
                         modifier = Modifier
                             .size(ListThumbnailSize)
                             .clip(RoundedCornerShape(AppleTokens.Control))

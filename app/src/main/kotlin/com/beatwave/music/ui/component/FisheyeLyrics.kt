@@ -249,6 +249,10 @@ fun FisheyeLyrics(
             null
         }
     }
+    // Cache quantized blur RenderEffects so scrolling never allocates native objects per frame.
+    val blurCache = remember {
+        mutableMapOf<Int, androidx.compose.ui.graphics.RenderEffect>()
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "fisheyeBreath")
     val breath by infiniteTransition.animateFloat(
@@ -303,23 +307,26 @@ fun FisheyeLyrics(
     val verticalPadDp = with(density) { (viewportHeightPx * 0.50f).toDp() }.coerceAtLeast(220.dp)
     val combinedPulse = (breath * 0.25f + linePulse.value * 0.75f).coerceIn(0f, 1.15f)
 
-    val lensRenderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        fisheyeShader != null &&
-        viewportSize.width > 0 &&
-        viewportSize.height > 0
-    ) {
-        fisheyeShader.setFloatUniform(
-            "resolution",
-            viewportSize.width.toFloat(),
-            viewportSize.height.toFloat(),
-        )
-        fisheyeShader.setFloatUniform("strength", 1.24f)
-        fisheyeShader.setFloatUniform("chromatic", 0.018f)
-        fisheyeShader.setFloatUniform("pulse", combinedPulse)
-        AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
-            .asComposeRenderEffect()
-    } else {
-        null
+    val pulseStep = (combinedPulse * 12f).toInt()
+    val lensRenderEffect = remember(fisheyeShader, viewportSize, pulseStep) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            fisheyeShader != null &&
+            viewportSize.width > 0 &&
+            viewportSize.height > 0
+        ) {
+            fisheyeShader.setFloatUniform(
+                "resolution",
+                viewportSize.width.toFloat(),
+                viewportSize.height.toFloat(),
+            )
+            fisheyeShader.setFloatUniform("strength", 1.24f)
+            fisheyeShader.setFloatUniform("chromatic", 0.018f)
+            fisheyeShader.setFloatUniform("pulse", pulseStep / 12f)
+            AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
+                .asComposeRenderEffect()
+        } else {
+            null
+        }
     }
 
     Box(
@@ -423,12 +430,15 @@ fun FisheyeLyrics(
                             alpha = if (isActive) 1f else (0.76f - absDist.pow(1.18f) * 0.62f).coerceIn(0.14f, 0.76f)
                         }
 
-                        // Real optical depth-of-field blur on non-active lines (Android 12+).
+                        // Cached optical depth-of-field blur on non-active lines (Android 12+).
                         renderEffect = if (!isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val blurPx = ((absDist * 9f) + 2.2f).coerceIn(1.5f, 12f)
-                            AndroidRenderEffect
-                                .createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL)
-                                .asComposeRenderEffect()
+                            val blurLevel = ((absDist * 5f).toInt() + 1).coerceIn(1, 6)
+                            blurCache.getOrPut(blurLevel) {
+                                val px = blurLevel * 1.6f
+                                AndroidRenderEffect
+                                    .createBlurEffect(px, px, Shader.TileMode.DECAL)
+                                    .asComposeRenderEffect()
+                            }
                         } else {
                             null
                         }
@@ -481,7 +491,7 @@ fun FisheyeLyrics(
                                                 Modifier
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(Color.White)
-                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    .padding(horizontal = 5.dp)
                                             } else if (useUnderline) {
                                                 Modifier.drawBehind {
                                                     val stroke = 4.dp.toPx()
