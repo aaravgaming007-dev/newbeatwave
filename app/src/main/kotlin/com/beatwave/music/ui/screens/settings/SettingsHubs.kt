@@ -254,7 +254,14 @@ object SettingsHubs {
             SettingsLinkGroup(
                 null,
                 listOf(
-                    SettingsLink("Suggestions", R.drawable.info, { systemTeal }, route("settings/suggestions"), "Send feature ideas or bug reports"),
+                    SettingsLink(
+                        "Feedback & Suggestions",
+                        R.drawable.info,
+                        { systemTeal },
+                        route("settings/suggestions"),
+                        "Send feature ideas or bug reports",
+                        "feedback suggestion bug report feature idea",
+                    ),
                     SettingsLink("BeatWave Wrapped", R.drawable.history, { systemPurple }, route("wrapped"), "Your listening stats story & top songs"),
                     SettingsLink("Sync Old BeatWave Data", R.drawable.restore, { systemBlue }, route("settings/backup_restore"), "Import old backups, playlists & history"),
                     SettingsLink("Admin panel", R.drawable.sliders, { systemOrange }, route("admin_panel"), "Backend connection, diagnostics & tools"),
