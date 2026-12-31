@@ -1453,8 +1453,8 @@ class MusicService :
                     .setBufferDurationsMs(
                         45_000,   // Min buffer: 45s (keeps playback smooth across brief drops)
                         60_000,   // Max buffer: 60s
-                        400,      // Buffer for playback: 400ms — start audio almost instantly
-                        1_500     // Buffer for playback after re-buffer: 1.5s — recover quickly
+                        100,      // Buffer for playback: 100ms — emit first frame instantly when cached/prefetched
+                        800       // Buffer for playback after re-buffer: 800ms — fast recovery
                     )
                     .build()
             )

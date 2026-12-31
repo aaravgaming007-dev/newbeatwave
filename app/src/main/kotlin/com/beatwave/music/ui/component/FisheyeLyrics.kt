@@ -290,7 +290,9 @@ fun FisheyeLyrics(
         )
     }
 
-    // Re-center whenever the active line changes OR its measured height updates (fixes wrapping shift).
+    // Re-center whenever the active line changes OR its measured height updates.
+    // Because LazyColumn contentPadding.top == viewportHeightPx / 2, item.top starts at vh / 2
+    // when scrollOffset == 0; positive scrollOffset = itemSize / 2 places item.center AT vh / 2.
     LaunchedEffect(currentIndex, autoScrollEnabled, viewportHeightPx, activeItemHeightPx) {
         if (!autoScrollEnabled || !isSynced || currentIndex < 0 || viewportHeightPx <= 0) return@LaunchedEffect
         val itemSize = listState.layoutInfo.visibleItemsInfo
@@ -300,11 +302,11 @@ fun FisheyeLyrics(
             ?: with(density) { (fontSize * 1.55f).dp.roundToPx() }
         listState.animateScrollToItem(
             index = currentIndex,
-            scrollOffset = -((viewportHeightPx - itemSize) / 2),
+            scrollOffset = itemSize / 2,
         )
     }
 
-    val verticalPadDp = with(density) { (viewportHeightPx * 0.50f).toDp() }.coerceAtLeast(220.dp)
+    val verticalPadDp = with(density) { (viewportHeightPx * 0.50f).toDp() }
     val combinedPulse = (breath * 0.25f + linePulse.value * 0.75f).coerceIn(0f, 1.15f)
 
     val pulseStep = (combinedPulse * 12f).toInt()
@@ -460,76 +462,78 @@ fun FisheyeLyrics(
 
                     FlowRow(
                         modifier = itemModifier,
-                        horizontalArrangement = Arrangement.Center,
-                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                     ) {
                         val renderWord: @Composable (Int, String, Boolean, Boolean) -> Unit =
                             { wIdx, wordText, isWordActive, isWordPast ->
-                                val wordScale by animateFloatAsState(
-                                    targetValue = if (isWordActive) 1.18f else 1.0f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.56f,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                                    label = "kineticWordScale",
-                                )
-                                // Alternate kinetic poster styles matching the reference video:
-                                // 0 = solid white cutout pill (inverted ink), 1 = bold white underline, 2 = clean bold pop.
-                                val styleKind = (index + wIdx) % 3
-                                val usePill = isWordActive && styleKind == 0
-                                val useUnderline = isWordActive && styleKind == 1
-
-                                Box(
-                                    modifier = Modifier
-                                        .graphicsLayer {
-                                            scaleX = wordScale
-                                            scaleY = wordScale
-                                        }
-                                        .padding(horizontal = 2.dp)
-                                        .then(
-                                            if (usePill) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color.White)
-                                                    .padding(horizontal = 5.dp)
-                                            } else if (useUnderline) {
-                                                Modifier.drawBehind {
-                                                    val stroke = 4.dp.toPx()
-                                                    drawLine(
-                                                        color = Color.White,
-                                                        start = Offset(0f, size.height - stroke * 0.35f),
-                                                        end = Offset(size.width, size.height - stroke * 0.35f),
-                                                        strokeWidth = stroke,
-                                                    )
-                                                }
-                                            } else {
-                                                Modifier
-                                            }
+                                val cleanWord = wordText.trim()
+                                if (cleanWord.isNotEmpty()) {
+                                    val wordScale by animateFloatAsState(
+                                        targetValue = if (isWordActive) 1.16f else 1.0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.58f,
+                                            stiffness = Spring.StiffnessMedium,
                                         ),
-                                ) {
-                                    BasicText(
-                                        text = if (usePill) wordText.trim() else wordText,
-                                        style = TextStyle(
-                                            color = when {
-                                                usePill -> Color(0xFF0E1116)
-                                                isWordActive -> Color.White
-                                                isWordPast -> Color.White.copy(alpha = 0.90f)
-                                                else -> Color.White.copy(alpha = 0.46f)
-                                            },
-                                            fontFamily = fontFamily,
-                                            fontWeight = if (isWordActive) FontWeight.Black else FontWeight.ExtraBold,
-                                            fontSize = baseSize.sp,
-                                            lineHeight = (baseSize * 1.12f).sp,
-                                            letterSpacing = if (isWordActive) (-0.5).sp else (-0.25).sp,
-                                            shadow = if (isWordActive && !usePill) {
-                                                Shadow(
-                                                    color = Color.White.copy(alpha = 0.42f),
-                                                    offset = Offset.Zero,
-                                                    blurRadius = 18f,
-                                                )
-                                            } else null,
-                                        ),
+                                        label = "kineticWordScale",
                                     )
+                                    // Alternate kinetic poster styles matching the reference video:
+                                    // 0 = solid white cutout pill (inverted ink), 1 = bold white underline, 2 = clean bold pop.
+                                    val styleKind = (index + wIdx) % 3
+                                    val usePill = isWordActive && styleKind == 0
+                                    val useUnderline = isWordActive && styleKind == 1
+
+                                    Box(
+                                        modifier = Modifier
+                                            .graphicsLayer {
+                                                scaleX = wordScale
+                                                scaleY = wordScale
+                                            }
+                                            .then(
+                                                if (usePill) {
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color.White)
+                                                        .padding(horizontal = 6.dp)
+                                                } else if (useUnderline) {
+                                                    Modifier.drawBehind {
+                                                        val stroke = 4.dp.toPx()
+                                                        drawLine(
+                                                            color = Color.White,
+                                                            start = Offset(0f, size.height - stroke * 0.35f),
+                                                            end = Offset(size.width, size.height - stroke * 0.35f),
+                                                            strokeWidth = stroke,
+                                                        )
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            ),
+                                    ) {
+                                        BasicText(
+                                            text = cleanWord,
+                                            style = TextStyle(
+                                                color = when {
+                                                    usePill -> Color(0xFF0E1116)
+                                                    isWordActive -> Color.White
+                                                    isWordPast -> Color.White.copy(alpha = 0.90f)
+                                                    else -> Color.White.copy(alpha = 0.46f)
+                                                },
+                                                fontFamily = fontFamily,
+                                                fontWeight = if (isWordActive) FontWeight.Black else FontWeight.ExtraBold,
+                                                fontSize = baseSize.sp,
+                                                lineHeight = (baseSize * 1.12f).sp,
+                                                letterSpacing = if (isWordActive) (-0.5).sp else (-0.25).sp,
+                                                shadow = if (isWordActive && !usePill) {
+                                                    Shadow(
+                                                        color = Color.White.copy(alpha = 0.42f),
+                                                        offset = Offset.Zero,
+                                                        blurRadius = 18f,
+                                                    )
+                                                } else null,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
 
