@@ -638,9 +638,21 @@ fun HomeScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    BeatWaveLogo(size = 28.dp)
+                                    val (santaCapEnabled) = rememberPreference(com.beatwave.music.constants.SantaCapEnabledKey, true)
+                                    val showSantaCap = santaCapEnabled && com.beatwave.music.ui.component.isChristmasSeason()
+                                    val homeCtx = androidx.compose.ui.platform.LocalContext.current
+                                    val homeScope = rememberCoroutineScope()
+                                    com.beatwave.music.ui.component.BeatWaveLogoWithSantaCap(
+                                        size = 38.dp,
+                                        showSantaCap = showSantaCap,
+                                        onClick = {
+                                            if (showSantaCap) {
+                                                com.beatwave.music.ui.component.playChristmasEasterEgg(homeCtx, playerConnection, homeScope)
+                                            }
+                                        },
+                                    )
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         Text(
                                             text = greeting,

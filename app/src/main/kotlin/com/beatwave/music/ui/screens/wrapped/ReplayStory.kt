@@ -19,6 +19,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,15 +102,15 @@ private data class ReplayPage(
     enum class Kind { Loading, Intro, LotOfMusic, Minutes, Songs, TopSong, ArtistBubbles, TopArtist, ArtistTable, AlbumOrbit, TopAlbum, Summary }
 }
 
-private val Orange = Color(0xFFFF7A00)
-private val Lime = Color(0xFF3DD68C)
-private val Magenta = Color(0xFFD81B60)
-private val Pink = Color(0xFFFF4F8B)
-private val Graphite = Color(0xFF3A3A3C)
-private val Ink = Color(0xFF1C1C1E)
-private val Cobalt = Color(0xFF1437D6)
-private val Sky = Color(0xFF2F6BFF)
-private val Yellow = Color(0xFFE8E23A)
+private val Orange = Color(0xFFFF5F1F)
+private val Lime = Color(0xFF1DB954)
+private val Magenta = Color(0xFFFF007A)
+private val Pink = Color(0xFFEC4899)
+private val Graphite = Color(0xFF18181B)
+private val Ink = Color(0xFF09090B)
+private val Cobalt = Color(0xFF4F46E5)
+private val Sky = Color(0xFF00D2FF)
+private val Yellow = Color(0xFFFACC15)
 
 /** iOS-style ease the Replay type rides in on. */
 private val ReplayEase = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
@@ -182,7 +186,14 @@ fun ReplayStory(
     ) {
         AnimatedContent(
             targetState = page.kind,
-            transitionSpec = { fadeIn(tween(420, delayMillis = 120)) togetherWith fadeOut(tween(260)) },
+            transitionSpec = {
+                (slideInHorizontally(tween(420, easing = ReplayEase)) { it / 6 } +
+                    scaleIn(tween(420, easing = ReplayEase), initialScale = 0.94f) +
+                    fadeIn(tween(360))) togetherWith
+                    (slideOutHorizontally(tween(280, easing = ReplayEase)) { -it / 8 } +
+                        scaleOut(tween(280), targetScale = 1.04f) +
+                        fadeOut(tween(220)))
+            },
             label = "replayPage",
             modifier = Modifier.fillMaxSize(),
         ) { kind ->

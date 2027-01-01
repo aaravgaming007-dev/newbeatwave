@@ -849,6 +849,9 @@ enum class LyricsAnimationStyle {
     FISHEYE,
 }
 
+/** Toggleable Christmas Santa cap on the Home & About logos (auto-hides on Jan 20). */
+val SantaCapEnabledKey = booleanPreferencesKey("santaCapEnabled")
+
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsFontKey = stringPreferencesKey("lyricsFont")
 val LyricsCustomFontKey = stringPreferencesKey("lyricsCustomFont")

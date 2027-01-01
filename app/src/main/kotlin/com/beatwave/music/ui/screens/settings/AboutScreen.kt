@@ -41,7 +41,10 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +92,21 @@ fun AboutScreen(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val unknownString = stringResource(R.string.unknown)
+    val playerConnection = com.beatwave.music.LocalPlayerConnection.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val (santaCapEnabled, onSantaCapEnabledChange) = com.beatwave.music.utils.rememberPreference(
+        com.beatwave.music.constants.SantaCapEnabledKey,
+        defaultValue = true,
+    )
+    val showSantaCap = santaCapEnabled && com.beatwave.music.ui.component.isChristmasSeason()
+    var showSnowBurst by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(showSnowBurst) {
+        if (showSnowBurst) {
+            kotlinx.coroutines.delay(14_000L)
+            showSnowBurst = false
+        }
+    }
 
     val cookieShape = MaterialShapes.Cookie7Sided.toShape()
     
@@ -109,13 +127,19 @@ fun AboutScreen(
         pageColor = AppTheme.colorScheme.background,
         horizontalPadding = 16.dp,
     ) {
+        if (showSnowBurst) {
+            com.beatwave.music.ui.component.LyricsSnowflakesOverlay(
+                modifier = Modifier.fillMaxWidth().height(260.dp),
+                count = 42,
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Official full-color BeatWave logo with soft ambient glow
+            // Official full-color BeatWave logo with soft ambient glow + seasonal Santa cap easter egg
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(bottom = 16.dp)
@@ -133,18 +157,13 @@ fun AboutScreen(
                             shape = CircleShape,
                         )
                 )
-                Image(
-                    painter = painterResource(R.drawable.beatwave_logo),
-                    contentDescription = "BeatWave Logo",
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .border(
-                            width = 1.5.dp,
-                            color = AppTheme.colorScheme.primary.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(22.dp),
-                        ),
-                    contentScale = ContentScale.Crop,
+                com.beatwave.music.ui.component.BeatWaveLogoWithSantaCap(
+                    size = 86.dp,
+                    showSantaCap = showSantaCap,
+                    onClick = {
+                        showSnowBurst = true
+                        com.beatwave.music.ui.component.playChristmasEasterEgg(context, playerConnection, scope)
+                    },
                 )
             }
 
@@ -272,6 +291,18 @@ fun AboutScreen(
                     title = { Text(stringResource(R.string.license)) },
                     description = { Text("GPL-3.0 • Free Open Source Software") },
                     onClick = { uriHandler.safeOpenUri(context, "https://github.com/beatlabs790/BeatWave/blob/main/LICENSE") }
+                ),
+                IosSettingsItem(
+                    icon = rememberVectorPainter(SfSymbols.Monochrome.SFInfoCircle),
+                    title = { Text("Christmas Santa cap") },
+                    description = { Text("Shows until Jan 20 • Tap logo for snow & music") },
+                    trailingContent = {
+                        com.beatwave.music.ui.ios.compat.Switch(
+                            checked = santaCapEnabled,
+                            onCheckedChange = onSantaCapEnabledChange,
+                        )
+                    },
+                    onClick = { onSantaCapEnabledChange(!santaCapEnabled) },
                 ),
             )
         )
