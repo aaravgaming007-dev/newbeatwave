@@ -1067,6 +1067,70 @@ fun AdminPanelScreen(navController: NavController) {
 
         Spacer(Modifier.height(24.dp))
 
+        // Confirm resetting all feature voting counts to 0
+        var showResetVotesDialog by remember { mutableStateOf(false) }
+        var resettingVotes by remember { mutableStateOf(false) }
+        if (showResetVotesDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetVotesDialog = false },
+                title = { Text("Reset all votes?") },
+                text = { Text("This sets every suggestion's upvote count on the public voting board back to 0.") },
+                confirmButton = {
+                    TextButton(
+                        enabled = !resettingVotes,
+                        onClick = {
+                            val activeUrl = urlDraft.ifBlank { BuildConfig.SUPABASE_URL }.trim().trimEnd('/')
+                            val activeKey = keyDraft.ifBlank { BuildConfig.SUPABASE_PUBLISHABLE_KEY }.trim()
+                            if (!activeUrl.startsWith("https://") || activeKey.isBlank()) {
+                                Toast.makeText(context, "Supabase URL/key not configured", Toast.LENGTH_SHORT).show()
+                                showResetVotesDialog = false
+                                return@TextButton
+                            }
+                            resettingVotes = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val payload = JSONObject().put("p_passcode", sessionPasscode).toString()
+                                        val conn = (URL("$activeUrl/rest/v1/rpc/admin_reset_suggestion_votes").openConnection() as HttpURLConnection).apply {
+                                            requestMethod = "POST"
+                                            connectTimeout = 8000
+                                            readTimeout = 8000
+                                            doOutput = true
+                                            useCaches = false
+                                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                                            setRequestProperty("apikey", activeKey)
+                                            setRequestProperty("Authorization", "Bearer $activeKey")
+                                        }
+                                        try {
+                                            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                                            val code = conn.responseCode
+                                            if (code !in 200..299) {
+                                                val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                                                throw IllegalStateException("HTTP $code: ${err.take(80)}")
+                                            }
+                                            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                                        } finally {
+                                            conn.disconnect()
+                                        }
+                                    }
+                                }
+                                resettingVotes = false
+                                showResetVotesDialog = false
+                                result.onSuccess { count ->
+                                    Toast.makeText(context, "Reset votes ($count updated)", Toast.LENGTH_SHORT).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Reset failed", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    ) { Text(if (resettingVotes) "Resetting…" else "Reset") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetVotesDialog = false }) { Text("Cancel") }
+                },
+            )
+        }
+
         IosSettingsGroup(
             title = "Actions",
             items = listOf(
@@ -1074,6 +1138,11 @@ fun AdminPanelScreen(navController: NavController) {
                     icon = painterResource(R.drawable.info),
                     title = { Text("Feedback & Suggestions") },
                     onClick = { navController.navigate("settings/suggestions") },
+                ),
+                IosSettingsItem(
+                    icon = painterResource(R.drawable.restore),
+                    title = { Text("Reset all feature votes") },
+                    onClick = { showResetVotesDialog = true },
                 ),
                 IosSettingsItem(
                     icon = painterResource(R.drawable.history),

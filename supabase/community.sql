@@ -153,3 +153,59 @@ revoke all on function public.list_public_suggestions(integer) from public;
 revoke all on function public.vote_suggestion(text) from public;
 grant execute on function public.list_public_suggestions(integer) to anon, authenticated;
 grant execute on function public.vote_suggestion(text) to anon, authenticated;
+
+-- Remove a vote atomically (never drops below 0).
+create or replace function public.unvote_suggestion(
+    p_id text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_votes integer;
+begin
+    update public.suggestions
+       set votes = greatest(0, coalesce(votes, 0) - 1)
+     where id::text = p_id
+    returning votes into v_votes;
+
+    if v_votes is null then
+        raise exception 'Suggestion not found' using errcode = 'P0002';
+    end if;
+
+    return v_votes;
+end;
+$$;
+
+-- Admin-only vote reset: pass p_id to reset one item, or null to reset all votes.
+create or replace function public.admin_reset_suggestion_votes(
+    p_passcode text,
+    p_id text default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_count integer;
+begin
+    perform public._verify_admin_passcode(p_passcode);
+
+    if p_id is null or btrim(p_id) = '' then
+        update public.suggestions set votes = 0 where coalesce(votes, 0) <> 0;
+    else
+        update public.suggestions set votes = 0 where id::text = p_id;
+    end if;
+
+    get diagnostics v_count = row_count;
+    return v_count;
+end;
+$$;
+
+revoke all on function public.unvote_suggestion(text) from public;
+revoke all on function public.admin_reset_suggestion_votes(text, text) from public;
+grant execute on function public.unvote_suggestion(text) to anon, authenticated;
+grant execute on function public.admin_reset_suggestion_votes(text, text) to anon, authenticated;

@@ -353,6 +353,7 @@ private fun FeatureVotingBoard(
     var votedIds by remember { mutableStateOf(prefs.getStringSet("voted_ids", emptySet())?.toSet().orEmpty()) }
     var items by remember { mutableStateOf<List<VotableSuggestion>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var votingId by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     fun loadBoard() {
@@ -485,12 +486,15 @@ private fun FeatureVotingBoard(
                             if (hasVoted) AppTheme.colorScheme.primary else hairline,
                             RoundedCornerShape(10.dp),
                         )
-                        .clickable(enabled = !hasVoted) {
+                        .clickable(enabled = votingId != item.id) {
+                            votingId = item.id
+                            val removing = hasVoted
+                            val rpcName = if (removing) "unvote_suggestion" else "vote_suggestion"
                             scope.launch {
                                 val nextVotes = withContext(Dispatchers.IO) {
                                     runCatching {
                                         val body = JSONObject().put("p_id", item.id).toString()
-                                        val conn = (URL("$backendUrl/rest/v1/rpc/vote_suggestion").openConnection() as HttpURLConnection).apply {
+                                        val conn = (URL("$backendUrl/rest/v1/rpc/$rpcName").openConnection() as HttpURLConnection).apply {
                                             requestMethod = "POST"
                                             connectTimeout = 8000
                                             readTimeout = 8000
@@ -510,8 +514,9 @@ private fun FeatureVotingBoard(
                                         }
                                     }
                                 }
+                                votingId = null
                                 nextVotes.onSuccess { updatedCount ->
-                                    val updatedSet = votedIds + item.id
+                                    val updatedSet = if (removing) votedIds - item.id else votedIds + item.id
                                     votedIds = updatedSet
                                     prefs.edit().putStringSet("voted_ids", updatedSet).apply()
                                     items = items.map { if (it.id == item.id) it.copy(votes = updatedCount) else it }
