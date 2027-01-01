@@ -695,6 +695,11 @@ fun HomeScreen(
                                 }
                             }
 
+                            // Soft dismissible pinned announcement banner from Admin Panel
+                            com.beatwave.music.ui.component.HomeAnnouncementBanner(
+                                onOpenAnnouncements = { navController.navigate("settings/announcements") },
+                            )
+
                             // Elevated Featured Sleeve Hero with frosted status pill & circular Play button
                             val featuredArt = heroSong?.thumbnailUrl ?: quickSongs.firstOrNull()?.thumbnail
                             val featuredTitle = heroSong?.title ?: quickSongs.firstOrNull()?.title ?: "Pick up where you left off"

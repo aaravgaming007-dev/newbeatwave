@@ -16,8 +16,13 @@ create table if not exists public.announcements (
     title text not null check (char_length(trim(title)) between 1 and 120),
     body text not null check (char_length(trim(body)) between 1 and 2000),
     tag text not null default 'Update' check (char_length(trim(tag)) between 1 and 32),
+    pinned boolean not null default false,
     created_at timestamptz not null default now()
 );
+
+-- Upgrade path if announcements table already exists
+alter table public.announcements
+    add column if not exists pinned boolean not null default false;
 
 create index if not exists idx_announcements_created_at
     on public.announcements (created_at desc);
@@ -36,11 +41,14 @@ create policy "Allow public announcement reads"
 -- ---------------------------------------------------------------------------
 -- 2. Admin Announcement RPCs (SECURITY DEFINER)
 -- ---------------------------------------------------------------------------
+drop function if exists public.admin_create_announcement(text, text, text, text);
+drop function if exists public.admin_create_announcement(text, text, text, text, boolean);
 create or replace function public.admin_create_announcement(
     p_passcode text,
     p_title text,
     p_body text,
-    p_tag text default 'Update'
+    p_tag text default 'Update',
+    p_pinned boolean default false
 )
 returns bigint
 language plpgsql
@@ -60,8 +68,8 @@ begin
         raise exception 'Body is required' using errcode = '22023';
     end if;
 
-    insert into public.announcements (title, body, tag)
-    values (left(btrim(p_title), 120), left(btrim(p_body), 2000), left(v_tag, 32))
+    insert into public.announcements (title, body, tag, pinned)
+    values (left(btrim(p_title), 120), left(btrim(p_body), 2000), left(v_tag, 32), coalesce(p_pinned, false))
     returning id into v_id;
 
     return v_id;
@@ -84,17 +92,19 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_create_announcement(text, text, text, text) from public;
+revoke all on function public.admin_create_announcement(text, text, text, text, boolean) from public;
 revoke all on function public.admin_delete_announcement(text, bigint) from public;
-grant execute on function public.admin_create_announcement(text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_create_announcement(text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.admin_delete_announcement(text, bigint) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 3. Feature Voting Board (public read without contact PII + atomic upvote)
 -- ---------------------------------------------------------------------------
 alter table public.suggestions
-    add column if not exists votes integer not null default 0;
+    add column if not exists votes integer not null default 0,
+    add column if not exists admin_note text null;
 
+drop function if exists public.list_public_suggestions(integer);
 create or replace function public.list_public_suggestions(
     p_limit integer default 30
 )
@@ -105,6 +115,7 @@ returns table (
     details text,
     status text,
     votes integer,
+    admin_note text,
     created_at timestamptz
 )
 language sql
@@ -118,12 +129,36 @@ as $$
         s.details::text,
         s.status::text,
         coalesce(s.votes, 0)::integer,
+        s.admin_note::text,
         s.created_at::timestamptz
       from public.suggestions s
      where btrim(coalesce(s.title, '')) <> ''
      order by coalesce(s.votes, 0) desc, s.created_at desc
      limit greatest(1, least(coalesce(p_limit, 30), 100));
 $$;
+
+-- Admin-only public reply note on a suggestion (shown on the Feature Voting Board).
+create or replace function public.admin_set_suggestion_note(
+    p_passcode text,
+    p_id text,
+    p_note text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public._verify_admin_passcode(p_passcode);
+    update public.suggestions
+       set admin_note = nullif(left(btrim(coalesce(p_note, '')), 240), '')
+     where id::text = p_id;
+    return found;
+end;
+$$;
+
+revoke all on function public.admin_set_suggestion_note(text, text, text) from public;
+grant execute on function public.admin_set_suggestion_note(text, text, text) to anon, authenticated;
 
 create or replace function public.vote_suggestion(
     p_id text

@@ -865,6 +865,31 @@ fun AdminPanelScreen(navController: NavController) {
                                 }
                             },
                             onDeleteClick = { pendingDelete = item },
+                            onSaveNote = { noteText ->
+                                busySubmissionId = item.id
+                                scope.launch {
+                                    val payload = JSONObject().apply {
+                                        put("p_passcode", sessionPasscode)
+                                        put("p_id", item.id)
+                                        put("p_note", noteText.trim())
+                                    }
+                                    val result = postSupabaseRpc(activeBaseUrl, activeKey, "admin_set_suggestion_note", payload)
+                                    busySubmissionId = null
+                                    result.onSuccess {
+                                        Toast.makeText(
+                                            context,
+                                            if (noteText.isBlank()) "Reply note cleared" else "Reply note saved!",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }.onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "Note save failed: ${err.message?.take(80) ?: "unknown error"}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -924,6 +949,7 @@ fun AdminPanelScreen(navController: NavController) {
         var annTag by remember { mutableStateOf("Update") }
         var annTitle by remember { mutableStateOf("") }
         var annBody by remember { mutableStateOf("") }
+        var annPinned by remember { mutableStateOf(true) }
         var annPosting by remember { mutableStateOf(false) }
 
         Column(
@@ -962,6 +988,12 @@ fun AdminPanelScreen(navController: NavController) {
                     )
                 }
             }
+            FilterChipButton(
+                label = if (annPinned) "Pinned to Home banner" else "Pin to Home banner",
+                selected = annPinned,
+                hairline = hairline,
+                onClick = { annPinned = !annPinned },
+            )
             androidx.compose.foundation.text.BasicTextField(
                 value = annTitle,
                 onValueChange = { annTitle = it.take(120) },
@@ -1023,6 +1055,7 @@ fun AdminPanelScreen(navController: NavController) {
                                         put("p_title", annTitle.trim())
                                         put("p_body", annBody.trim())
                                         put("p_tag", annTag)
+                                        put("p_pinned", annPinned)
                                     }.toString()
                                     val conn = (URL("$activeUrl/rest/v1/rpc/admin_create_announcement").openConnection() as HttpURLConnection).apply {
                                         requestMethod = "POST"
@@ -1203,6 +1236,7 @@ private fun SubmissionCard(
     busy: Boolean,
     onStatusChange: (String) -> Unit,
     onDeleteClick: () -> Unit,
+    onSaveNote: (String) -> Unit,
 ) {
     val statusColor = when (item.status) {
         "resolved" -> Color(0xFF34C759)
@@ -1311,6 +1345,53 @@ private fun SubmissionCard(
                         color = if (selected) statusColor else AppTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        var noteDraft by remember(item.id) { mutableStateOf("") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicTextField(
+                value = noteDraft,
+                onValueChange = { noteDraft = it.take(240) },
+                singleLine = true,
+                textStyle = AppTheme.typography.bodySmall.copy(color = AppTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(AppTheme.colorScheme.background)
+                    .border(0.75.dp, hairline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                decorationBox = { inner ->
+                    if (noteDraft.isEmpty()) {
+                        Text(
+                            "Public reply note (shown on voting board)",
+                            style = AppTheme.typography.labelSmall,
+                            color = AppTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    inner()
+                },
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(AppTheme.colorScheme.onSurface)
+                    .clickable(enabled = !busy) { onSaveNote(noteDraft) }
+                    .padding(horizontal = 10.dp),
+            ) {
+                Text(
+                    "Reply",
+                    style = AppTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = AppTheme.colorScheme.surface,
+                )
             }
         }
     }

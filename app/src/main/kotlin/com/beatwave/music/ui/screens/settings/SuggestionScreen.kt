@@ -338,6 +338,7 @@ private data class VotableSuggestion(
     val details: String,
     val status: String,
     val votes: Int,
+    val adminNote: String?,
 )
 
 @Composable
@@ -394,6 +395,7 @@ private fun FeatureVotingBoard(
                                         details = o.optString("details"),
                                         status = o.optString("status", "open"),
                                         votes = o.optInt("votes", 0),
+                                        adminNote = if (o.isNull("admin_note")) null else o.optString("admin_note").trim().takeIf { it.isNotEmpty() },
                                     )
                                 )
                             }
@@ -470,6 +472,21 @@ private fun FeatureVotingBoard(
                             color = AppTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                         )
+                    }
+                    if (!item.adminNote.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AppTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "BeatWave: ${item.adminNote}",
+                                style = AppTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = AppTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
 
