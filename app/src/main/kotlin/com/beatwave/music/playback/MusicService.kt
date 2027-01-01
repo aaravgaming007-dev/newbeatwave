@@ -1451,10 +1451,10 @@ class MusicService :
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
-                        45_000,   // Min buffer: 45s (keeps playback smooth across brief drops)
-                        60_000,   // Max buffer: 60s
-                        250,      // Buffer for playback: 250ms — fast start without starving on mobile networks
-                        1_000     // Buffer for playback after re-buffer: 1s — quick smooth recovery
+                        50_000,   // Min buffer: 50s
+                        50_000,   // Max buffer: 50s
+                        750,      // Buffer for playback: 750ms — stable start with zero 2s starvation
+                        2_000     // Buffer for playback after re-buffer: 2s
                     )
                     .build()
             )
@@ -2090,17 +2090,12 @@ class MusicService :
             player.shuffleModeEnabled = false
         }
         originalQueueSize = 0
-        val shouldCrossfadeSwitch = cachedManualSkipCrossfade &&
-            playWhenReady &&
-            player.isPlaying &&
-            !roomPlaybackBridge.jamActive.value &&
-            !cachedBitPerfect
-        if (!shouldCrossfadeSwitch) {
-            queue.preloadItem?.let { preloadItem ->
-                player.setMediaItem(preloadItem.toMediaItem())
-                player.prepare()
-                player.playWhenReady = playWhenReady
-            }
+        // Cancel any in-flight crossfade so switching playlists/songs always takes effect immediately.
+        crossfade?.onSkipRequested()
+        queue.preloadItem?.let { preloadItem ->
+            player.setMediaItem(preloadItem.toMediaItem())
+            player.prepare()
+            player.playWhenReady = playWhenReady
         }
         scope.launch(SilentHandler) {
             val initialStatus =
@@ -2108,7 +2103,7 @@ class MusicService :
                     queue.getFilteredInitialStatus()
                 }
             if (requestVersion != queueRequestVersion) return@launch
-            if (!shouldCrossfadeSwitch && queue.preloadItem != null && player.playbackState == STATE_IDLE) return@launch
+            if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return@launch
             if (initialStatus.title != null) {
                 queueTitle = initialStatus.title
             }
@@ -2116,42 +2111,31 @@ class MusicService :
             // Record the original playlist boundary for shuffle-playlist-first.
             originalQueueSize = initialStatus.items.size
             val targetIdx = initialStatus.mediaItemIndex.coerceIn(0, initialStatus.items.lastIndex)
-            initialStatus.items.getOrNull(targetIdx)?.mediaId?.takeIf { it.isNotEmpty() }?.let {
-                streamResolver.prefetchStreamUrl(it)
-            }
-            val crossfaded = shouldCrossfadeSwitch && crossfade?.triggerManualCrossfadeTo(
-                items = initialStatus.items,
-                targetIndex = targetIdx,
-                positionMs = initialStatus.position,
-                fadeDurationMs = (cachedManualSkipCrossfadeDurationSec * 1000f).toLong(),
-            ) == true
-            if (!crossfaded) {
-                if (queue.preloadItem != null && !shouldCrossfadeSwitch) {
-                    player.addMediaItems(
-                        0,
-                        initialStatus.items.subList(0, initialStatus.mediaItemIndex)
+            if (queue.preloadItem != null) {
+                player.addMediaItems(
+                    0,
+                    initialStatus.items.subList(0, targetIdx)
+                )
+                player.addMediaItems(
+                    initialStatus.items.subList(
+                        targetIdx + 1,
+                        initialStatus.items.size
                     )
-                    player.addMediaItems(
-                        initialStatus.items.subList(
-                            initialStatus.mediaItemIndex + 1,
-                            initialStatus.items.size
-                        )
-                    )
-                } else {
-                    player.setMediaItems(
-                        initialStatus.items,
-                        targetIdx,
-                        initialStatus.position,
-                    )
-                    player.prepare()
-                    player.playWhenReady = playWhenReady
-                }
+                )
+            } else {
+                player.setMediaItems(
+                    initialStatus.items,
+                    targetIdx,
+                    initialStatus.position,
+                )
+                player.prepare()
+                player.playWhenReady = playWhenReady
             }
 
             // Prefetch current and next stream URLs off the loader thread.
             streamResolver.prefetchUpcoming()
 
-            if (!crossfaded && player.shuffleModeEnabled) {
+            if (player.shuffleModeEnabled) {
                 val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                 applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
             }
@@ -4523,9 +4507,7 @@ class MusicService :
         const val CHANNEL_ID = "music_channel_01"
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
-        // 2 MB streaming chunks return first-byte faster from YouTube CDN while still
-        // populating the full local app playerCache seamlessly across chunk boundaries.
-        private const val CHUNK_LENGTH = 2 * 1024 * 1024L
+        private const val CHUNK_LENGTH = 10 * 1024 * 1024L // 10MB chunk — proven stable playback without range pauses
         // Pre-resolve stream URLs for the next 3 upcoming tracks for instant playback start.
         private const val UPCOMING_PREFETCH_COUNT = 3
         // ~35s at a typical 160kbps stream — comfortably past TrackAnalyzer's
