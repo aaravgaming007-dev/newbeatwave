@@ -1008,8 +1008,8 @@ fun AdminPanelScreen(navController: NavController) {
                     .clip(RoundedCornerShape(10.dp))
                     .background(AppTheme.colorScheme.onSurface)
                     .clickable(enabled = !annPosting && annTitle.isNotBlank() && annBody.isNotBlank()) {
-                        val activeUrl = backendUrl.ifBlank { BuildConfig.SUPABASE_URL }.trim().trimEnd('/')
-                        val activeKey = backendKey.ifBlank { BuildConfig.SUPABASE_PUBLISHABLE_KEY }.trim()
+                        val activeUrl = urlDraft.ifBlank { BuildConfig.SUPABASE_URL }.trim().trimEnd('/')
+                        val activeKey = keyDraft.ifBlank { BuildConfig.SUPABASE_PUBLISHABLE_KEY }.trim()
                         if (!activeUrl.startsWith("https://") || activeKey.isBlank()) {
                             Toast.makeText(context, "Supabase URL/key not configured", Toast.LENGTH_SHORT).show()
                             return@clickable

@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -359,9 +361,9 @@ fun FisheyeShareCardDialog(
 
 private fun Modifier.drawWithCardLayer(
     layer: androidx.compose.ui.graphics.layer.GraphicsLayer,
-): Modifier = androidx.compose.ui.draw.drawWithContent {
+): Modifier = drawWithContent {
     layer.record {
         this@drawWithContent.drawContent()
     }
-    drawContent()
+    drawLayer(layer)
 }
