@@ -104,10 +104,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,14 +143,14 @@ private const val FISHEYE_AGSL_SHADER = """
         float r2 = dot(p, p);
         float r = sqrt(r2);
 
-        // Wide, thick convex barrel curve.
-        float k1 = strength + pulse * 0.10;
-        float k2 = (strength * 0.72) + pulse * 0.08;
+        // Strong wide-angle convex dome curve.
+        float k1 = strength + pulse * 0.12;
+        float k2 = (strength * 0.85) + pulse * 0.10;
         float factor = 1.0 + k1 * r2 + k2 * r2 * r2;
         float2 warped = centered * factor;
 
         // Rim-only prism fringe: ZERO color split anywhere near the active center line.
-        float edge = smoothstep(0.46, 0.96, r);
+        float edge = smoothstep(0.50, 0.98, r);
         float2 shift = centered * ((chromatic + pulse * 0.005) * edge);
 
         float2 uvR = warped + shift + 0.5;
@@ -207,6 +210,10 @@ private val KEYWORD_ICONS: List<Pair<Regex, ImageVector>> = listOf(
     Regex("""\b(money|cash|gold|diamond|paisa|sona|heera)\b|पैसा|सोना|हीरा""", RegexOption.IGNORE_CASE) to Icons.Rounded.Diamond,
     Regex("""\b(sleep|night|midnight|raat|raatein|neend)\b|रात|नींद""", RegexOption.IGNORE_CASE) to Icons.Rounded.Bedtime,
 )
+
+private val INDIC_SCRIPT_REGEX = Regex("""[\u0900-\u0D7F]""")
+
+private fun hasIndicScript(text: String): Boolean = INDIC_SCRIPT_REGEX.containsMatchIn(text)
 
 private fun lyricIconFor(text: String): ImageVector? {
     for ((regex, icon) in KEYWORD_ICONS) {
@@ -337,8 +344,8 @@ fun FisheyeLyrics(
                 viewportSize.width.toFloat(),
                 viewportSize.height.toFloat(),
             )
-            fisheyeShader.setFloatUniform("strength", 1.32f)
-            fisheyeShader.setFloatUniform("chromatic", 0.018f)
+            fisheyeShader.setFloatUniform("strength", 1.65f)
+            fisheyeShader.setFloatUniform("chromatic", 0.016f)
             fisheyeShader.setFloatUniform("pulse", pulseStep / 12f)
             AndroidRenderEffect.createRuntimeShaderEffect(fisheyeShader, "content")
                 .asComposeRenderEffect()
@@ -438,12 +445,12 @@ fun FisheyeLyrics(
                             scaleY = pop.coerceIn(0.80f, 1.32f)
                             alpha = if (isActive) 1f else (0.78f - absDist.pow(1.25f) * 0.56f).coerceIn(0.18f, 0.78f)
                         } else {
-                            val lensScale = (1.30f - 0.74f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
-                            scaleX = lensScale.coerceIn(0.52f, 1.42f)
-                            scaleY = (lensScale * (1f - 0.24f * barrel)).coerceIn(0.38f, 1.42f)
-                            rotationX = (-normDist * 48f).coerceIn(-60f, 60f)
-                            translationY = -(normDist * barrel) * (vh * 0.16f)
-                            cameraDistance = 10f * density.density
+                            val lensScale = (1.38f - 0.86f * barrel) + activeBoost * (0.08f + linePulse.value * 0.04f)
+                            scaleX = lensScale.coerceIn(0.48f, 1.48f)
+                            scaleY = (lensScale * (1f - 0.28f * barrel)).coerceIn(0.34f, 1.48f)
+                            rotationX = (-normDist * 58f).coerceIn(-68f, 68f)
+                            translationY = -(normDist * barrel) * (vh * 0.20f)
+                            cameraDistance = 9f * density.density
                             transformOrigin = TransformOrigin.Center
                             alpha = if (isActive) 1f else (0.76f - absDist.pow(1.18f) * 0.62f).coerceIn(0.14f, 0.76f)
                         }
@@ -469,7 +476,85 @@ fun FisheyeLyrics(
                     }
                     .padding(vertical = 4.dp)
 
-                if (isActive && (timedWords.isNotEmpty() || fallbackWords.isNotEmpty())) {
+                if (isActive && hasIndicScript(entry.text)) {
+                    // Indic/Devanagari lines MUST render inside a single unified BasicText with
+                    // AnnotatedString spans so conjuncts, matras, and baselines stay 100% flat
+                    // (zero letters jumping up and down when active words switch).
+                    val lineWords = remember(entry.text) {
+                        entry.text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                    }
+                    val progressFraction = ((currentPositionMs - lineStartMs).toFloat() / lineDurationMs.toFloat())
+                        .coerceIn(0f, 0.999f)
+                    val activeWordIdx = (progressFraction * lineWords.size.coerceAtLeast(1)).toInt()
+                    val annotated = remember(entry.text, activeWordIdx) {
+                        buildAnnotatedString {
+                            lineWords.forEachIndexed { wIdx, word ->
+                                if (wIdx > 0) append(" ")
+                                val isWordActive = wIdx == activeWordIdx
+                                val isWordPast = wIdx < activeWordIdx
+                                val styleKind = (index + wIdx) % 3
+                                val spanStyle = when {
+                                    isWordActive && styleKind == 0 -> SpanStyle(
+                                        color = Color(0xFF0E1116),
+                                        background = Color.White,
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                    isWordActive && styleKind == 1 -> SpanStyle(
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Black,
+                                        textDecoration = TextDecoration.Underline,
+                                    )
+                                    isWordActive -> SpanStyle(
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                    isWordPast -> SpanStyle(
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                    else -> SpanStyle(
+                                        color = Color.White.copy(alpha = 0.48f),
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                                pushStyle(spanStyle)
+                                append(word)
+                                pop()
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = itemModifier,
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            text = annotated,
+                            style = TextStyle(
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = (baseSize * 1.04f).sp,
+                                lineHeight = (baseSize * 1.24f).sp,
+                                textAlign = TextAlign.Center,
+                                shadow = Shadow(
+                                    color = Color.White.copy(alpha = 0.38f),
+                                    offset = Offset.Zero,
+                                    blurRadius = 18f,
+                                ),
+                            ),
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (iconVec != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = iconVec,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier.size((baseSize * 0.68f).dp),
+                            )
+                        }
+                    }
+                } else if (isActive && (timedWords.isNotEmpty() || fallbackWords.isNotEmpty())) {
                     val wordsCount = if (timedWords.isNotEmpty()) timedWords.size else fallbackWords.size
                     val progressFraction = ((currentPositionMs - lineStartMs).toFloat() / lineDurationMs.toFloat())
                         .coerceIn(0f, 0.999f)
@@ -479,7 +564,7 @@ fun FisheyeLyrics(
                     FlowRow(
                         modifier = itemModifier,
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
                     ) {
                         val renderWord: @Composable (Int, String, Boolean, Boolean) -> Unit =
                             { wIdx, wordText, isWordActive, isWordPast ->

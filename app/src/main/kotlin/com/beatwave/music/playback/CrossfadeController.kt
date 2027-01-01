@@ -244,12 +244,11 @@ class CrossfadeController(
         fadeDurationMs: Long,
     ): Boolean {
         if (!allowed() || items.isEmpty()) return false
-        val out = active()
-        if (!out.isPlaying) return false
         if (phase != Phase.IDLE) {
             bail()
-            return false
         }
+        val out = active()
+        if (!out.isPlaying) return false
         val into = standby()
         if (out === into) return false
         val safeIndex = targetIndex.coerceIn(0, items.lastIndex)

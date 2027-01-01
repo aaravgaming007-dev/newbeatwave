@@ -1453,8 +1453,8 @@ class MusicService :
                     .setBufferDurationsMs(
                         45_000,   // Min buffer: 45s (keeps playback smooth across brief drops)
                         60_000,   // Max buffer: 60s
-                        100,      // Buffer for playback: 100ms — emit first frame instantly when cached/prefetched
-                        800       // Buffer for playback after re-buffer: 800ms — fast recovery
+                        250,      // Buffer for playback: 250ms — fast start without starving on mobile networks
+                        1_000     // Buffer for playback after re-buffer: 1s — quick smooth recovery
                     )
                     .build()
             )
@@ -2116,6 +2116,9 @@ class MusicService :
             // Record the original playlist boundary for shuffle-playlist-first.
             originalQueueSize = initialStatus.items.size
             val targetIdx = initialStatus.mediaItemIndex.coerceIn(0, initialStatus.items.lastIndex)
+            initialStatus.items.getOrNull(targetIdx)?.mediaId?.takeIf { it.isNotEmpty() }?.let {
+                streamResolver.prefetchStreamUrl(it)
+            }
             val crossfaded = shouldCrossfadeSwitch && crossfade?.triggerManualCrossfadeTo(
                 items = initialStatus.items,
                 targetIndex = targetIdx,
@@ -3666,48 +3669,16 @@ class MusicService :
             scope.launch(Dispatchers.IO) {
                 val effKey = effectiveCacheKey(mediaId)
                 if (!roomPlaybackBridge.requiresJamYouTube && downloadCache.isCached(downloadKey(mediaId), 0, 1)) return@launch
-                if (playerCache.isCached(effKey, 0, UPCOMING_AUDIO_PREFETCH_BYTES)) return@launch
+                if (playerCache.isCachedToEnd(effKey, 0)) return@launch
+                if (songUrlCache[effKey]?.takeIf { it.second > System.currentTimeMillis() } != null) return@launch
                 if (!prefetchInFlight.add(effKey)) return@launch
                 try {
-                    val cached = songUrlCache[effKey]?.takeIf { it.second > System.currentTimeMillis() }
-                    val resolved = cached?.let {
-                        ResolvedStream(
-                            it.first.toUri(),
-                            directFile = false,
-                            hls = effKey in hlsStreamKeys || it.first.substringBefore('?').endsWith(".m3u8", true),
-                        )
-                    } ?: runCatching { fetchResolvedStream(mediaId, effKey) }.getOrNull() ?: return@launch
-
-                    val dataSaver = dataStore.data.first()[DataSaverEnabledKey] == true
-                    if (dataSaver || resolved.directFile) return@launch
-
-                    if (resolved.hls) {
-                        runCatching {
-                            kotlinx.coroutines.withTimeout(30_000L) {
-                                HlsAnalysisHead.prefetch(effKey, resolved.uri, playerCache, audioSourceBuilder.createCacheDataSource())
-                            }
-                        }
-                        return@launch
-                    }
-
-                    // Proactively cache opening audio bytes so track switches start instantaneously.
-                    val dataSpec = DataSpec.Builder()
-                        .setUri(resolved.uri)
-                        .setKey(effKey)
-                        .setLength(UPCOMING_AUDIO_PREFETCH_BYTES)
-                        .build()
-                    val source = audioSourceBuilder.createCacheDataSource().createDataSource()
-                    try {
-                        source.open(dataSpec)
-                        val buffer = ByteArray(64 * 1024)
-                        while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) {
-                            // Reading populates playerCache.
-                        }
-                    } finally {
-                        runCatching { source.close() }
-                    }
+                    // Pre-resolve the stream URL cleanly into memory (zero partial-length cache spans
+                    // that could prematurely terminate playback mid-song). ExoPlayer's own CacheDataSource
+                    // populates the full local app playerCache seamlessly as the track streams.
+                    runCatching { fetchResolvedStream(mediaId, effKey) }
                 } catch (e: Exception) {
-                    Timber.tag(TAG).d("Upcoming audio prefetch failed for $mediaId: ${e.message}")
+                    Timber.tag(TAG).d("Upcoming URL prefetch failed for $mediaId: ${e.message}")
                 } finally {
                     prefetchInFlight.remove(effKey)
                 }
@@ -4553,9 +4524,8 @@ class MusicService :
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
         private const val CHUNK_LENGTH = 10 * 1024 * 1024L // 10MB chunk instead of 512KB to prevent cutoffs
-        // Proactively cache the opening ~1.5 MB of the next 3 upcoming tracks for instant playback start.
+        // Pre-resolve stream URLs for the next 3 upcoming tracks for instant playback start.
         private const val UPCOMING_PREFETCH_COUNT = 3
-        private const val UPCOMING_AUDIO_PREFETCH_BYTES = 1536 * 1024L
         // ~35s at a typical 160kbps stream — comfortably past TrackAnalyzer's
         // MIN_HEAD_SECONDS (12s) and close to its full head window (~30s), so
         // one prefetch usually satisfies the head pass without a second round.
