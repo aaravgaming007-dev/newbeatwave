@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.beatwave.music.models.toMediaMetadata
 import com.beatwave.music.playback.PlayerConnection
 import com.beatwave.music.playback.queues.YouTubeQueue
+import com.music.innertube.SearchFilter
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import kotlinx.coroutines.CoroutineScope
@@ -129,7 +130,7 @@ fun playChristmasEasterEgg(
     scope.launch {
         val topSong = withContext(Dispatchers.IO) {
             runCatching {
-                YouTube.search("All I Want for Christmas Is You Mariah Carey", YouTube.SearchFilter.FILTER_SONG)
+                YouTube.search("All I Want for Christmas Is You Mariah Carey", SearchFilter.FILTER_SONG)
                     .getOrNull()
                     ?.items
                     ?.filterIsInstance<SongItem>()
