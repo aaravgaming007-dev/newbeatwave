@@ -404,7 +404,7 @@ private fun ReplayChrome(
         if (showBars) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 14.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 24.dp),
             ) {
                 ChromeCircle(onToggleMute) {
                     SymbolIcon(symbol = if (isMuted) sf("speaker.slash.fill") else sf("speaker.wave.3.fill"), contentDescription = "Mute", size = 16.dp, tint = Color.White)
@@ -415,12 +415,12 @@ private fun ReplayChrome(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.24f))
+                        .background(Color.White)
                         .clickable(onClick = onShare)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
-                    SymbolIcon(symbol = sf("square.and.arrow.up"), contentDescription = "Share image", size = 15.dp, tint = Color.White)
-                    Text("Share image", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    SymbolIcon(symbol = sf("square.and.arrow.up"), contentDescription = "Share image", size = 15.dp, tint = Color(0xFF09090B))
+                    Text("Share image", color = Color(0xFF09090B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

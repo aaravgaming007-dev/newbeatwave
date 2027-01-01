@@ -40,7 +40,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
@@ -359,29 +361,31 @@ fun FisheyeLyrics(
         }
     }
 
-    Box(
-        modifier = modifier
-            .onSizeChanged { viewportSize = it }
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-                if (lensRenderEffect != null) {
-                    renderEffect = lensRenderEffect
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { viewportSize = it }
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    if (lensRenderEffect != null) {
+                        renderEffect = lensRenderEffect
+                    }
                 }
-            }
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.12f to Color.Black,
-                        0.88f to Color.Black,
-                        1.0f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
-    ) {
-        LazyColumn(
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.12f to Color.Black,
+                            0.88f to Color.Black,
+                            1.0f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            LazyColumn(
             state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = verticalPadDp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
@@ -723,6 +727,41 @@ fun FisheyeLyrics(
                         }
                     }
                 }
+            }
+        }
+        }
+
+        // Un-warped frosted "Share" pill in the bottom-right corner for one-tap lyric card sharing.
+        if (onLongPressLine != null && lines.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 14.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onLongPressLine(currentIndex.coerceAtLeast(0)) },
+                    )
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.IosShare,
+                    contentDescription = "Share lyric card",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                BasicText(
+                    text = "Share",
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
             }
         }
     }
