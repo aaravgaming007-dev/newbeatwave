@@ -119,6 +119,7 @@ import com.beatwave.music.constants.DjReverbTypeKey
 import com.beatwave.music.constants.DjDelayTypeKey
 import com.beatwave.music.constants.CrossfadeDurationKey
 import com.beatwave.music.constants.CrossfadeEnabledKey
+import com.beatwave.music.constants.CrossfadeStyleKey
 import com.beatwave.music.constants.DisableLoadMoreWhenRepeatAllKey
 import android.os.Handler
 import android.os.Looper
@@ -727,6 +728,9 @@ class MusicService :
                 cachedRepeatMode = prefs[RepeatModeKey] ?: REPEAT_MODE_OFF
                 cachedManualSkipCrossfade = prefs[ManualSkipCrossfadeEnabledKey] ?: true
                 cachedManualSkipCrossfadeDurationSec = prefs[ManualSkipCrossfadeDurationKey] ?: 2.5f
+                AppSettings.crossfadeStyle.value = prefs[CrossfadeStyleKey]
+                    ?.let { saved -> runCatching { com.beatwave.music.constants.CrossfadeCurveStyle.valueOf(saved) }.getOrNull() }
+                    ?: com.beatwave.music.constants.CrossfadeCurveStyle.SMOOTH
                 cachedAutoLoadMore = prefs[AutoLoadMoreKey] ?: true
                 cachedDisableLoadMoreWhenRepeatAll = prefs[DisableLoadMoreWhenRepeatAllKey] ?: false
                 cachedPersistentQueue = prefs[PersistentQueueKey] ?: true

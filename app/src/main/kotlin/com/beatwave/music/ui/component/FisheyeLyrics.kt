@@ -20,8 +20,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -114,6 +115,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.beatwave.music.constants.FisheyeHighlightStyle
 import com.beatwave.music.lyrics.LyricsEntry
 import com.beatwave.music.lyrics.primaryLyricLineIndex
 import com.beatwave.music.lyrics.wordsWithSpacing
@@ -230,7 +232,7 @@ private fun lyricIconFor(text: String): ImageVector? {
  *   cutout pill (inverted ink), crisp underline sweep, and oversized bold scale pop.
  * - Clean monochrome vector icons matched to English, Hinglish, and Devanagari keywords.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FisheyeLyrics(
     lines: List<LyricsEntry>,
@@ -241,6 +243,9 @@ fun FisheyeLyrics(
     autoScrollEnabled: Boolean,
     onSeek: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    tintColor: Color = Color.White,
+    highlightStyle: FisheyeHighlightStyle = FisheyeHighlightStyle.ALTERNATING,
+    onLongPressLine: ((Int) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -397,7 +402,7 @@ fun FisheyeLyrics(
                     label = "fisheyeActiveBoost",
                 )
                 val inkColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.44f),
+                    targetValue = if (isActive) tintColor else tintColor.copy(alpha = 0.44f),
                     animationSpec = tween(durationMillis = 180),
                     label = "fisheyeInk",
                 )
@@ -468,12 +473,12 @@ fun FisheyeLyrics(
                             null
                         }
                     }
-                    .clickable(
+                    .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ) {
-                        onSeek(entry.time.toInt())
-                    }
+                        onClick = { onSeek(entry.time.toInt()) },
+                        onLongClick = { onLongPressLine?.invoke(index) },
+                    )
                     .padding(vertical = 4.dp)
 
                 if (isActive && hasIndicScript(entry.text)) {
@@ -493,27 +498,37 @@ fun FisheyeLyrics(
                                 val isWordActive = wIdx == activeWordIdx
                                 val isWordPast = wIdx < activeWordIdx
                                 val styleKind = (index + wIdx) % 3
+                                val usePill = isWordActive && when (highlightStyle) {
+                                    FisheyeHighlightStyle.CUTOUT_PILL -> true
+                                    FisheyeHighlightStyle.ALTERNATING -> styleKind == 0
+                                    else -> false
+                                }
+                                val useUnderline = isWordActive && when (highlightStyle) {
+                                    FisheyeHighlightStyle.UNDERLINE -> true
+                                    FisheyeHighlightStyle.ALTERNATING -> styleKind == 1
+                                    else -> false
+                                }
                                 val spanStyle = when {
-                                    isWordActive && styleKind == 0 -> SpanStyle(
+                                    usePill -> SpanStyle(
                                         color = Color(0xFF0E1116),
-                                        background = Color.White,
+                                        background = tintColor,
                                         fontWeight = FontWeight.Black,
                                     )
-                                    isWordActive && styleKind == 1 -> SpanStyle(
-                                        color = Color.White,
+                                    useUnderline -> SpanStyle(
+                                        color = tintColor,
                                         fontWeight = FontWeight.Black,
                                         textDecoration = TextDecoration.Underline,
                                     )
                                     isWordActive -> SpanStyle(
-                                        color = Color.White,
+                                        color = tintColor,
                                         fontWeight = FontWeight.Black,
                                     )
                                     isWordPast -> SpanStyle(
-                                        color = Color.White.copy(alpha = 0.92f),
+                                        color = tintColor.copy(alpha = 0.92f),
                                         fontWeight = FontWeight.Black,
                                     )
                                     else -> SpanStyle(
-                                        color = Color.White.copy(alpha = 0.48f),
+                                        color = tintColor.copy(alpha = 0.48f),
                                         fontWeight = FontWeight.ExtraBold,
                                     )
                                 }
@@ -580,9 +595,22 @@ fun FisheyeLyrics(
                                     )
                                     // Alternate kinetic poster styles matching the reference video:
                                     // 0 = solid white cutout pill (inverted ink), 1 = bold white underline, 2 = clean bold pop.
-                                    val styleKind = (index + wIdx) % 3
-                                    val usePill = isWordActive && styleKind == 0
-                                    val useUnderline = isWordActive && styleKind == 1
+                                val styleKind = (index + wIdx) % 3
+                                val usePill = isWordActive && when (highlightStyle) {
+                                    FisheyeHighlightStyle.CUTOUT_PILL -> true
+                                    FisheyeHighlightStyle.ALTERNATING -> styleKind == 0
+                                    else -> false
+                                }
+                                val useUnderline = isWordActive && when (highlightStyle) {
+                                    FisheyeHighlightStyle.UNDERLINE -> true
+                                    FisheyeHighlightStyle.ALTERNATING -> styleKind == 1
+                                    else -> false
+                                }
+                                val useGlow = isWordActive && when (highlightStyle) {
+                                    FisheyeHighlightStyle.GLOW -> true
+                                    FisheyeHighlightStyle.ALTERNATING -> styleKind == 2
+                                    else -> false
+                                }
 
                                     Box(
                                         modifier = Modifier
@@ -594,13 +622,13 @@ fun FisheyeLyrics(
                                                 if (usePill) {
                                                     Modifier
                                                         .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color.White)
+                                                        .background(tintColor)
                                                         .padding(horizontal = 8.dp)
                                                 } else if (useUnderline) {
                                                     Modifier.drawBehind {
                                                         val stroke = 5.dp.toPx()
                                                         drawLine(
-                                                            color = Color.White,
+                                                            color = tintColor,
                                                             start = Offset(0f, size.height - stroke * 0.35f),
                                                             end = Offset(size.width, size.height - stroke * 0.35f),
                                                             strokeWidth = stroke,
@@ -616,20 +644,20 @@ fun FisheyeLyrics(
                                             style = TextStyle(
                                                 color = when {
                                                     usePill -> Color(0xFF0E1116)
-                                                    isWordActive -> Color.White
-                                                    isWordPast -> Color.White.copy(alpha = 0.92f)
-                                                    else -> Color.White.copy(alpha = 0.48f)
+                                                    isWordActive -> tintColor
+                                                    isWordPast -> tintColor.copy(alpha = 0.92f)
+                                                    else -> tintColor.copy(alpha = 0.48f)
                                                 },
                                                 fontFamily = fontFamily,
                                                 fontWeight = FontWeight.Black,
                                                 fontSize = baseSize.sp,
                                                 lineHeight = (baseSize * 1.10f).sp,
                                                 letterSpacing = if (isWordActive) (-0.6).sp else (-0.3).sp,
-                                                shadow = if (isWordActive && !usePill) {
+                                                shadow = if (useGlow) {
                                                     Shadow(
-                                                        color = Color.White.copy(alpha = 0.50f),
+                                                        color = tintColor.copy(alpha = 0.62f),
                                                         offset = Offset.Zero,
-                                                        blurRadius = 22f,
+                                                        blurRadius = 26f,
                                                     )
                                                 } else null,
                                             ),

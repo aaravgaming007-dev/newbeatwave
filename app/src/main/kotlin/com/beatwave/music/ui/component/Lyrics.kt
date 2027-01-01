@@ -832,6 +832,10 @@ fun Lyrics(
             .fillMaxSize()
             .padding(bottom = 12.dp)
     ) {
+        val (snowflakesEnabled) = rememberPreference(com.beatwave.music.constants.LyricsSnowflakesEnabledKey, false)
+        if (snowflakesEnabled) {
+            LyricsSnowflakesOverlay(modifier = Modifier.fillMaxSize())
+        }
         LyricsTranslationStatus(
             status = translationStatus,
             modifier = Modifier
@@ -844,6 +848,31 @@ fun Lyrics(
             LyricsEmptyNote(fontFamily = lyricsFontFamily, color = AppTheme.colorScheme.secondary)
         } else if (usesFisheyeRenderer) {
             val lyricsOffset = currentSong?.song?.lyricsOffset?.toLong() ?: 0L
+            val (fisheyeTintInt) = rememberPreference(com.beatwave.music.constants.FisheyeTintColorKey, Color.White.toArgb())
+            val fisheyeTint = Color(fisheyeTintInt)
+            val (fisheyeHighlight) = rememberEnumPreference(
+                com.beatwave.music.constants.FisheyeHighlightStyleKey,
+                com.beatwave.music.constants.FisheyeHighlightStyle.ALTERNATING,
+            )
+            var shareCardIndex by remember(lines) { mutableStateOf<Int?>(null) }
+
+            shareCardIndex?.let { idx ->
+                val targetLine = lines.getOrNull(idx)
+                if (targetLine != null) {
+                    FisheyeShareCardDialog(
+                        prevLine = lines.getOrNull(idx - 1)?.text,
+                        activeLine = targetLine.text,
+                        nextLine = lines.getOrNull(idx + 1)?.text,
+                        songTitle = mediaMetadata?.title.orEmpty(),
+                        artistName = mediaMetadata?.artists?.joinToString { it.name }.orEmpty(),
+                        thumbnailUrl = mediaMetadata?.thumbnailUrl,
+                        tintColor = fisheyeTint,
+                        fontFamily = lyricsFontFamily,
+                        onDismiss = { shareCardIndex = null },
+                    )
+                }
+            }
+
             FisheyeLyrics(
                 lines = lines,
                 fontFamily = lyricsFontFamily,
@@ -852,6 +881,9 @@ fun Lyrics(
                 isSynced = isSynced,
                 autoScrollEnabled = scrollLyrics,
                 onSeek = { if (isSynced && changeLyrics && !isGuest) playerConnection.player.seekTo((it.toLong() - lyricsOffset).coerceAtLeast(0)) },
+                tintColor = fisheyeTint,
+                highlightStyle = fisheyeHighlight,
+                onLongPressLine = { idx -> shareCardIndex = idx },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (usesCrawlRenderer) {

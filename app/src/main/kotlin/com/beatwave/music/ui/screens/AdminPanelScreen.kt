@@ -920,6 +920,153 @@ fun AdminPanelScreen(navController: NavController) {
 
         Spacer(Modifier.height(24.dp))
 
+        // Post public announcement to Supabase `public.announcements`
+        var annTag by remember { mutableStateOf("Update") }
+        var annTitle by remember { mutableStateOf("") }
+        var annBody by remember { mutableStateOf("") }
+        var annPosting by remember { mutableStateOf(false) }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(cardBg)
+                .border(0.75.dp, hairline, RoundedCornerShape(14.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Post Announcement",
+                    style = AppTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = AppTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "View feed",
+                    style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = AppTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { navController.navigate("settings/announcements") },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Update", "Feature", "Fix", "Notice").forEach { tag ->
+                    FilterChipButton(
+                        label = tag,
+                        selected = annTag == tag,
+                        hairline = hairline,
+                        onClick = { annTag = tag },
+                    )
+                }
+            }
+            androidx.compose.foundation.text.BasicTextField(
+                value = annTitle,
+                onValueChange = { annTitle = it.take(120) },
+                singleLine = true,
+                textStyle = AppTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(AppTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppTheme.colorScheme.background)
+                    .border(0.75.dp, hairline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                decorationBox = { inner ->
+                    if (annTitle.isEmpty()) {
+                        Text("Announcement title", style = AppTheme.typography.bodyMedium, color = AppTheme.colorScheme.onSurfaceVariant)
+                    }
+                    inner()
+                },
+            )
+            androidx.compose.foundation.text.BasicTextField(
+                value = annBody,
+                onValueChange = { annBody = it.take(2000) },
+                minLines = 3,
+                textStyle = AppTheme.typography.bodyMedium.copy(color = AppTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(AppTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppTheme.colorScheme.background)
+                    .border(0.75.dp, hairline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                decorationBox = { inner ->
+                    if (annBody.isEmpty()) {
+                        Text("Write what's new for users…", style = AppTheme.typography.bodyMedium, color = AppTheme.colorScheme.onSurfaceVariant)
+                    }
+                    inner()
+                },
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppTheme.colorScheme.onSurface)
+                    .clickable(enabled = !annPosting && annTitle.isNotBlank() && annBody.isNotBlank()) {
+                        val activeUrl = backendUrl.ifBlank { BuildConfig.SUPABASE_URL }.trim().trimEnd('/')
+                        val activeKey = backendKey.ifBlank { BuildConfig.SUPABASE_PUBLISHABLE_KEY }.trim()
+                        if (!activeUrl.startsWith("https://") || activeKey.isBlank()) {
+                            Toast.makeText(context, "Supabase URL/key not configured", Toast.LENGTH_SHORT).show()
+                            return@clickable
+                        }
+                        annPosting = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val payload = JSONObject().apply {
+                                        put("p_passcode", sessionPasscode)
+                                        put("p_title", annTitle.trim())
+                                        put("p_body", annBody.trim())
+                                        put("p_tag", annTag)
+                                    }.toString()
+                                    val conn = (URL("$activeUrl/rest/v1/rpc/admin_create_announcement").openConnection() as HttpURLConnection).apply {
+                                        requestMethod = "POST"
+                                        connectTimeout = 8000
+                                        readTimeout = 8000
+                                        doOutput = true
+                                        useCaches = false
+                                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                                        setRequestProperty("apikey", activeKey)
+                                        setRequestProperty("Authorization", "Bearer $activeKey")
+                                    }
+                                    try {
+                                        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                                        val code = conn.responseCode
+                                        if (code !in 200..299) {
+                                            val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                                            throw IllegalStateException("HTTP $code: ${err.take(80)}")
+                                        }
+                                    } finally {
+                                        conn.disconnect()
+                                    }
+                                }
+                            }
+                            annPosting = false
+                            result.onSuccess {
+                                annTitle = ""
+                                annBody = ""
+                                Toast.makeText(context, "Announcement published!", Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Failed to publish", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+            ) {
+                Text(
+                    if (annPosting) "Publishing…" else "Publish announcement",
+                    style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = AppTheme.colorScheme.surface,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
         IosSettingsGroup(
             title = "Actions",
             items = listOf(

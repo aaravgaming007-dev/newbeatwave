@@ -1,0 +1,155 @@
+-- BeatWave Community System: Public Announcements / Changelog + Feature Voting Board
+-- Run this once in your Supabase SQL Editor (after suggestions.sql).
+--
+-- Security model:
+--   - Anyone (anon / authenticated) can READ public announcements and the
+--     public feature voting board (NO user contact/email PII is ever exposed!).
+--   - Posting / deleting announcements requires the server-side admin passcode
+--     verified through public._verify_admin_passcode(...).
+--   - Upvoting a suggestion increments its votes atomically via RPC.
+
+-- ---------------------------------------------------------------------------
+-- 1. Public Announcements / Changelog table
+-- ---------------------------------------------------------------------------
+create table if not exists public.announcements (
+    id bigserial primary key,
+    title text not null check (char_length(trim(title)) between 1 and 120),
+    body text not null check (char_length(trim(body)) between 1 and 2000),
+    tag text not null default 'Update' check (char_length(trim(tag)) between 1 and 32),
+    created_at timestamptz not null default now()
+);
+
+create index if not exists idx_announcements_created_at
+    on public.announcements (created_at desc);
+
+alter table public.announcements enable row level security;
+revoke all on table public.announcements from public, anon, authenticated;
+grant select on table public.announcements to anon, authenticated;
+
+drop policy if exists "Allow public announcement reads" on public.announcements;
+create policy "Allow public announcement reads"
+    on public.announcements
+    for select
+    to anon, authenticated
+    using (true);
+
+-- ---------------------------------------------------------------------------
+-- 2. Admin Announcement RPCs (SECURITY DEFINER)
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_create_announcement(
+    p_passcode text,
+    p_title text,
+    p_body text,
+    p_tag text default 'Update'
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_id bigint;
+    v_tag text := coalesce(nullif(btrim(p_tag), ''), 'Update');
+begin
+    perform public._verify_admin_passcode(p_passcode);
+
+    if char_length(btrim(coalesce(p_title, ''))) < 1 then
+        raise exception 'Title is required' using errcode = '22023';
+    end if;
+    if char_length(btrim(coalesce(p_body, ''))) < 1 then
+        raise exception 'Body is required' using errcode = '22023';
+    end if;
+
+    insert into public.announcements (title, body, tag)
+    values (left(btrim(p_title), 120), left(btrim(p_body), 2000), left(v_tag, 32))
+    returning id into v_id;
+
+    return v_id;
+end;
+$$;
+
+create or replace function public.admin_delete_announcement(
+    p_passcode text,
+    p_id bigint
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public._verify_admin_passcode(p_passcode);
+    delete from public.announcements where id = p_id;
+    return found;
+end;
+$$;
+
+revoke all on function public.admin_create_announcement(text, text, text, text) from public;
+revoke all on function public.admin_delete_announcement(text, bigint) from public;
+grant execute on function public.admin_create_announcement(text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_delete_announcement(text, bigint) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 3. Feature Voting Board (public read without contact PII + atomic upvote)
+-- ---------------------------------------------------------------------------
+alter table public.suggestions
+    add column if not exists votes integer not null default 0;
+
+create or replace function public.list_public_suggestions(
+    p_limit integer default 30
+)
+returns table (
+    id text,
+    category text,
+    title text,
+    details text,
+    status text,
+    votes integer,
+    created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+as $$
+    select
+        s.id::text,
+        s.category::text,
+        s.title::text,
+        s.details::text,
+        s.status::text,
+        coalesce(s.votes, 0)::integer,
+        s.created_at::timestamptz
+      from public.suggestions s
+     where btrim(coalesce(s.title, '')) <> ''
+     order by coalesce(s.votes, 0) desc, s.created_at desc
+     limit greatest(1, least(coalesce(p_limit, 30), 100));
+$$;
+
+create or replace function public.vote_suggestion(
+    p_id text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_votes integer;
+begin
+    update public.suggestions
+       set votes = coalesce(votes, 0) + 1
+     where id::text = p_id
+    returning votes into v_votes;
+
+    if v_votes is null then
+        raise exception 'Suggestion not found' using errcode = 'P0002';
+    end if;
+
+    return v_votes;
+end;
+$$;
+
+revoke all on function public.list_public_suggestions(integer) from public;
+revoke all on function public.vote_suggestion(text) from public;
+grant execute on function public.list_public_suggestions(integer) to anon, authenticated;
+grant execute on function public.vote_suggestion(text) to anon, authenticated;

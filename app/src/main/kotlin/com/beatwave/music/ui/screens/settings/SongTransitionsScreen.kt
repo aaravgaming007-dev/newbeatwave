@@ -31,8 +31,10 @@ import androidx.navigation.NavController
 import com.beatwave.music.R
 import com.beatwave.music.constants.AutoDjMixingEnabledKey
 import com.beatwave.music.constants.CreativeTransitionsEnabledKey
+import com.beatwave.music.constants.CrossfadeCurveStyle
 import com.beatwave.music.constants.CrossfadeDurationKey
 import com.beatwave.music.constants.CrossfadeEnabledKey
+import com.beatwave.music.constants.CrossfadeStyleKey
 import com.beatwave.music.constants.ManualSkipCrossfadeDurationKey
 import com.beatwave.music.constants.ManualSkipCrossfadeEnabledKey
 import com.beatwave.music.constants.BitPerfectKey
@@ -74,6 +76,8 @@ private const val MaxFadeSeconds = 12f
 @Composable
 fun SongTransitionsScreen(navController: NavController) {
     val (enabled, onEnabledChange) = rememberPreference(CrossfadeEnabledKey, defaultValue = false)
+    val (crossfadeStyle, onCrossfadeStyleChange) = rememberEnumPreference(CrossfadeStyleKey, CrossfadeCurveStyle.SMOOTH)
+    var showCrossfadeStyleDialog by rememberSaveable { mutableStateOf(false) }
     val (manualSkipCrossfade, onManualSkipCrossfadeChange) = rememberPreference(ManualSkipCrossfadeEnabledKey, defaultValue = true)
     val (manualSkipDuration, onManualSkipDurationChange) = rememberPreference(ManualSkipCrossfadeDurationKey, defaultValue = 2.5f)
     val (autoMix, onAutoMixChange) = rememberPreference(AutoDjMixingEnabledKey, defaultValue = false)
@@ -209,6 +213,20 @@ fun SongTransitionsScreen(navController: NavController) {
         )
     }
 
+    if (showCrossfadeStyleDialog) {
+        EnumDialog(
+            title = "Crossfade style",
+            current = crossfadeStyle,
+            values = CrossfadeCurveStyle.entries,
+            valueText = { "${it.label}\n${it.subtitle}" },
+            onSelect = {
+                onCrossfadeStyleChange(it)
+                showCrossfadeStyleDialog = false
+            },
+            onDismiss = { showCrossfadeStyleDialog = false },
+        )
+    }
+
     SettingsLazyPage(
         navController = navController,
         title = stringResource(R.string.song_transitions),
@@ -223,6 +241,15 @@ fun SongTransitionsScreen(navController: NavController) {
                             title = { Text(stringResource(R.string.song_transitions)) },
                             trailingContent = { Switch(checked = enabled, onCheckedChange = onEnabledChange) },
                             onClick = { onEnabledChange(!enabled) },
+                        ),
+                        IosSettingsItem(
+                            icon = painterResource(R.drawable.ic_queue_crossfade),
+                            title = { Text("Crossfade style") },
+                            description = { Text(crossfadeStyle.label) },
+                            enabled = !bitPerfect,
+                            onClick = if (!bitPerfect) {
+                                { showCrossfadeStyleDialog = true }
+                            } else null,
                         ),
                     ),
                 )

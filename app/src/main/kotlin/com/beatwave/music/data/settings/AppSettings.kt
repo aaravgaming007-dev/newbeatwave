@@ -7,6 +7,7 @@ package com.beatwave.music.data.settings
  */
 object AppSettings {
     val crossfadeSeconds get() = PlaybackSettings.crossfadeSeconds
+    val crossfadeStyle get() = PlaybackSettings.crossfadeStyle
     val playbackSpeed get() = PlaybackSettings.playbackSpeed
     val smartFadeEnabled get() = PlaybackSettings.smartFadeEnabled
     val smartMixInProgress get() = PlaybackSettings.smartMixInProgress

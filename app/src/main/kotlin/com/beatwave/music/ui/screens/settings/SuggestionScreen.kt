@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -315,7 +316,228 @@ fun SuggestionScreen(navController: NavController) {
                 )
             }
         }
+
+        // -------------------------------------------------------------------
+        // Feature Voting Board (public read without contact PII + upvote RPC)
+        // -------------------------------------------------------------------
+        Spacer(Modifier.height(28.dp))
+        FeatureVotingBoard(
+            backendUrl = backendUrl,
+            backendKey = backendKey,
+            cardBg = cardBg,
+            hairline = hairline,
+        )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+private data class VotableSuggestion(
+    val id: String,
+    val category: String,
+    val title: String,
+    val details: String,
+    val status: String,
+    val votes: Int,
+)
+
+@Composable
+private fun FeatureVotingBoard(
+    backendUrl: String,
+    backendKey: String,
+    cardBg: Color,
+    hairline: Color,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember(context) { context.getSharedPreferences("beatwave_feature_votes", android.content.Context.MODE_PRIVATE) }
+    var votedIds by remember { mutableStateOf(prefs.getStringSet("voted_ids", emptySet())?.toSet().orEmpty()) }
+    var items by remember { mutableStateOf<List<VotableSuggestion>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    fun loadBoard() {
+        if (!backendUrl.startsWith("https://") || backendKey.isBlank()) return
+        loading = true
+        errorText = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val body = JSONObject().put("p_limit", 30).toString()
+                    val conn = (URL("$backendUrl/rest/v1/rpc/list_public_suggestions").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        doOutput = true
+                        useCaches = false
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        setRequestProperty("apikey", backendKey)
+                        setRequestProperty("Authorization", "Bearer $backendKey")
+                    }
+                    try {
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode
+                        val raw = if (code in 200..299) {
+                            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        } else {
+                            throw IllegalStateException("HTTP $code")
+                        }
+                        val arr = org.json.JSONArray(raw)
+                        buildList {
+                            for (i in 0 until arr.length()) {
+                                val o = arr.getJSONObject(i)
+                                add(
+                                    VotableSuggestion(
+                                        id = o.optString("id"),
+                                        category = o.optString("category", "Feature"),
+                                        title = o.optString("title"),
+                                        details = o.optString("details"),
+                                        status = o.optString("status", "open"),
+                                        votes = o.optInt("votes", 0),
+                                    )
+                                )
+                            }
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+            }
+            loading = false
+            result.onSuccess { items = it }
+                .onFailure { errorText = "Voting board unavailable (${it.message})" }
+        }
+    }
+
+    LaunchedEffect(backendUrl, backendKey) { loadBoard() }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Top Requested Features",
+            style = AppTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = AppTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = if (loading) "Loading…" else "Refresh",
+            style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = AppTheme.colorScheme.primary,
+            modifier = Modifier.clickable(enabled = !loading) { loadBoard() },
+        )
+    }
+
+    if (errorText != null) {
+        Text(errorText.orEmpty(), style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    if (!loading && items.isEmpty()) {
+        Text("No suggestions yet — be the first to submit one!", style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEach { item ->
+            val hasVoted = item.id in votedIds
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(cardBg)
+                    .border(0.75.dp, hairline, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "${item.category} · ${item.status.replaceFirstChar { it.uppercase() }}",
+                        style = AppTheme.typography.labelSmall,
+                        color = AppTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = item.title,
+                        style = AppTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = AppTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                    )
+                    if (item.details.isNotBlank()) {
+                        Text(
+                            text = item.details,
+                            style = AppTheme.typography.bodySmall,
+                            color = AppTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                        )
+                    }
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (hasVoted) AppTheme.colorScheme.primary
+                            else AppTheme.colorScheme.background
+                        )
+                        .border(
+                            0.75.dp,
+                            if (hasVoted) AppTheme.colorScheme.primary else hairline,
+                            RoundedCornerShape(10.dp),
+                        )
+                        .clickable(enabled = !hasVoted) {
+                            scope.launch {
+                                val nextVotes = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val body = JSONObject().put("p_id", item.id).toString()
+                                        val conn = (URL("$backendUrl/rest/v1/rpc/vote_suggestion").openConnection() as HttpURLConnection).apply {
+                                            requestMethod = "POST"
+                                            connectTimeout = 8000
+                                            readTimeout = 8000
+                                            doOutput = true
+                                            useCaches = false
+                                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                                            setRequestProperty("apikey", backendKey)
+                                            setRequestProperty("Authorization", "Bearer $backendKey")
+                                        }
+                                        try {
+                                            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                                            val code = conn.responseCode
+                                            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                                            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim().toInt() }
+                                        } finally {
+                                            conn.disconnect()
+                                        }
+                                    }
+                                }
+                                nextVotes.onSuccess { updatedCount ->
+                                    val updatedSet = votedIds + item.id
+                                    votedIds = updatedSet
+                                    prefs.edit().putStringSet("voted_ids", updatedSet).apply()
+                                    items = items.map { if (it.id == item.id) it.copy(votes = updatedCount) else it }
+                                        .sortedByDescending { it.votes }
+                                }.onFailure { err ->
+                                    Toast.makeText(context, "Vote failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "▲",
+                            style = AppTheme.typography.labelSmall,
+                            color = if (hasVoted) AppTheme.colorScheme.surface else AppTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = item.votes.toString(),
+                            style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (hasVoted) AppTheme.colorScheme.surface else AppTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

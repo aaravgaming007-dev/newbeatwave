@@ -700,6 +700,18 @@ val MainUiAccentGlowEnabledKey = booleanPreferencesKey("mainUiAccentGlowEnabled"
 val ManualSkipCrossfadeEnabledKey = booleanPreferencesKey("manualSkipCrossfadeEnabled")
 /** Duration (seconds) for manual skip crossfade (1..6s). */
 val ManualSkipCrossfadeDurationKey = floatPreferencesKey("manualSkipCrossfadeDuration")
+/** Crossfade curve & filter style selected in Song Transitions settings. */
+val CrossfadeStyleKey = stringPreferencesKey("crossfadeCurveStyle")
+
+enum class CrossfadeCurveStyle(val label: String, val subtitle: String) {
+    SMOOTH("Smooth (Equal Power)", "Balanced constant-volume blend with no dip"),
+    LINEAR("Linear", "Straight, even fade out and fade in"),
+    S_CURVE("S-Curve", "Gentle start, quick middle handoff, soft landing"),
+    SLOW_OUT_FAST_IN("Punch In", "Outgoing song lingers while the new track hits early"),
+    FAST_OUT_SLOW_IN("Vinyl Rise", "Outgoing clears quickly while the new track swells in"),
+    FILTER_SWEEP("DJ Filter Sweep", "Low-pass fades old track out as high-pass opens the new one"),
+    RADIO_DIP("Radio Dip", "Brief classic broadcast dip right at the midpoint"),
+}
 /** BeatWave Supabase backend connection settings (user/admin configured, never hardcoded). */
 val BeatWaveSupabaseUrlKey = stringPreferencesKey("beatwaveSupabaseUrl")
 val BeatWaveSupabaseAnonKeyKey = stringPreferencesKey("beatwaveSupabaseAnonKey")
@@ -841,6 +853,20 @@ val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsFontKey = stringPreferencesKey("lyricsFont")
 val LyricsCustomFontKey = stringPreferencesKey("lyricsCustomFont")
 val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
+
+/** Custom Fisheye Lyrics theme/tint & active word highlight style. */
+val FisheyeTintColorKey = intPreferencesKey("fisheyeTintColor")
+val FisheyeHighlightStyleKey = stringPreferencesKey("fisheyeHighlightStyle")
+/** Subtle drifting snowflakes overlay inside Lyrics view. */
+val LyricsSnowflakesEnabledKey = booleanPreferencesKey("lyricsSnowflakesEnabled")
+
+enum class FisheyeHighlightStyle(val label: String) {
+    ALTERNATING("Alternating (Pill / Underline / Pop)"),
+    CUTOUT_PILL("Cutout Pill"),
+    UNDERLINE("Underline"),
+    GLOW("Glow"),
+    MINIMAL("Minimal"),
+}
 
 val PlayerVolumeKey = floatPreferencesKey("playerVolume")
 val RepeatModeKey = intPreferencesKey("repeatMode")

@@ -740,6 +740,16 @@ class CrossfadeController(
     }
 
     private fun rideFilters(progress: Float) {
+        if (AppSettings.crossfadeStyle.value == com.beatwave.music.constants.CrossfadeCurveStyle.FILTER_SWEEP) {
+            val open = TransitionFilterProcessor.OPEN_HZ.toDouble()
+            val cutoff = glide(open, FILTER_FLOOR_HZ, progress.toDouble().pow(FILTER_SWEEP_SHAPE))
+            transitionFilters.outgoing(cutoff.toFloat(), TransitionFilterProcessor.OFF_HZ)
+            transitionFilters.incoming(
+                TransitionFilterProcessor.OPEN_HZ,
+                entryHighPass(progress, 0.9, ENTRY_HIGH_PASS_HZ, ENTRY_OPEN_BY),
+            )
+            return
+        }
         when (render.style) {
             TransitionStyle.DJ_FILTER -> rideFilterSweep(progress)
             TransitionStyle.DJ_BLEND ->
@@ -828,9 +838,31 @@ class CrossfadeController(
             incomingPlaybackRate != 1.0
         )
 
-    private fun riseGain(progress: Float): Float = CrossfadeEnvelope.incomingGain(progress)
+    private fun riseGain(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return when (AppSettings.crossfadeStyle.value) {
+            com.beatwave.music.constants.CrossfadeCurveStyle.SMOOTH -> CrossfadeEnvelope.incomingGain(p)
+            com.beatwave.music.constants.CrossfadeCurveStyle.LINEAR -> p
+            com.beatwave.music.constants.CrossfadeCurveStyle.S_CURVE -> p * p * (3f - 2f * p)
+            com.beatwave.music.constants.CrossfadeCurveStyle.SLOW_OUT_FAST_IN -> p.toDouble().pow(0.45).toFloat()
+            com.beatwave.music.constants.CrossfadeCurveStyle.FAST_OUT_SLOW_IN -> p * p * p
+            com.beatwave.music.constants.CrossfadeCurveStyle.FILTER_SWEEP -> CrossfadeEnvelope.incomingGain(p)
+            com.beatwave.music.constants.CrossfadeCurveStyle.RADIO_DIP -> ((p - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        }.coerceIn(0f, 1f)
+    }
 
-    private fun fallGain(progress: Float): Float = CrossfadeEnvelope.outgoingGain(progress)
+    private fun fallGain(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return when (AppSettings.crossfadeStyle.value) {
+            com.beatwave.music.constants.CrossfadeCurveStyle.SMOOTH -> CrossfadeEnvelope.outgoingGain(p)
+            com.beatwave.music.constants.CrossfadeCurveStyle.LINEAR -> 1f - p
+            com.beatwave.music.constants.CrossfadeCurveStyle.S_CURVE -> 1f - (p * p * (3f - 2f * p))
+            com.beatwave.music.constants.CrossfadeCurveStyle.SLOW_OUT_FAST_IN -> (1f - p).toDouble().pow(0.45).toFloat()
+            com.beatwave.music.constants.CrossfadeCurveStyle.FAST_OUT_SLOW_IN -> (1f - p) * (1f - p) * (1f - p)
+            com.beatwave.music.constants.CrossfadeCurveStyle.FILTER_SWEEP -> CrossfadeEnvelope.outgoingGain(p)
+            com.beatwave.music.constants.CrossfadeCurveStyle.RADIO_DIP -> (1f - p / 0.5f).coerceIn(0f, 1f)
+        }.coerceIn(0f, 1f)
+    }
 
     private companion object {
         const val TAG = "BeatWaveCrossfade"

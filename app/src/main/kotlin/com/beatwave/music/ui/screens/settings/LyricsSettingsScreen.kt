@@ -27,7 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.beatwave.music.R
 import com.beatwave.music.constants.AppleMusicLyricsBlurKey
+import com.beatwave.music.constants.FisheyeHighlightStyle
+import com.beatwave.music.constants.FisheyeHighlightStyleKey
+import com.beatwave.music.constants.FisheyeTintColorKey
 import com.beatwave.music.constants.LyricsGlowEffectKey
+import com.beatwave.music.constants.LyricsSnowflakesEnabledKey
 import com.beatwave.music.constants.FlamingoBrightSingingWordsKey
 import com.beatwave.music.constants.FlamingoWordSwellKey
 import com.beatwave.music.constants.FlamingoGlowColorKey
@@ -71,6 +75,43 @@ fun LyricsSettingsScreen(navController: NavController) {
     var showGlowColorPicker by rememberSaveable { mutableStateOf(false) }
     val (appleBlur, onAppleBlurChange) = rememberPreference(AppleMusicLyricsBlurKey, defaultValue = true)
     val (standardBlur, onStandardBlurChange) = rememberPreference(LyricsStandardBlurKey, defaultValue = false)
+    val (snowflakesEnabled, onSnowflakesChange) = rememberPreference(LyricsSnowflakesEnabledKey, defaultValue = false)
+    val (fisheyeHighlight, onFisheyeHighlightChange) = rememberEnumPreference(FisheyeHighlightStyleKey, FisheyeHighlightStyle.ALTERNATING)
+    val (fisheyeTintInt, onFisheyeTintChange) = rememberPreference(FisheyeTintColorKey, defaultValue = Color.White.toArgb())
+    val fisheyeTintColor = Color(fisheyeTintInt)
+    var showFisheyeHighlightDialog by rememberSaveable { mutableStateOf(false) }
+    var showFisheyeTintPicker by rememberSaveable { mutableStateOf(false) }
+
+    if (showFisheyeHighlightDialog) {
+        EnumDialog(
+            title = "Highlight style",
+            current = fisheyeHighlight,
+            values = FisheyeHighlightStyle.entries,
+            valueText = { it.label },
+            onSelect = {
+                onFisheyeHighlightChange(it)
+                showFisheyeHighlightDialog = false
+            },
+            onDismiss = { showFisheyeHighlightDialog = false },
+        )
+    }
+
+    if (showFisheyeTintPicker) {
+        ColorPickerDialog(
+            initialColor = fisheyeTintColor,
+            title = "Fisheye tint",
+            onDismiss = { showFisheyeTintPicker = false },
+            onConfirm = {
+                onFisheyeTintChange(it.toArgb())
+                showFisheyeTintPicker = false
+            },
+            defaultColor = Color.White,
+            onReset = {
+                onFisheyeTintChange(Color.White.toArgb())
+                showFisheyeTintPicker = false
+            },
+        )
+    }
 
     if (showGlowColorPicker) {
         ColorPickerDialog(
@@ -99,6 +140,40 @@ fun LyricsSettingsScreen(navController: NavController) {
             ),
         ))
         LyricsFontSettings()
+        if (animationStyle == LyricsAnimationStyle.FISHEYE) {
+            IosSettingsGroup(title = "Fisheye Effect", items = listOf(
+                IosSettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text("Active word highlight") },
+                    description = { Text(fisheyeHighlight.label) },
+                    onClick = { showFisheyeHighlightDialog = true },
+                ),
+                IosSettingsItem(
+                    icon = painterResource(R.drawable.palette),
+                    title = { Text("Lens tint color") },
+                    description = { Text("Custom color for Fisheye lyrics & share cards") },
+                    trailingContent = {
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(fisheyeTintColor)
+                                .border(1.dp, Color.Gray, CircleShape),
+                        )
+                    },
+                    onClick = { showFisheyeTintPicker = true },
+                ),
+            ))
+        }
+        IosSettingsGroup(title = "Atmosphere", items = listOf(
+            IosSettingsItem(
+                icon = painterResource(R.drawable.lyrics),
+                title = { Text("Falling snowflakes") },
+                description = { Text("Subtle drifting snow particles behind lyrics") },
+                trailingContent = { Switch(checked = snowflakesEnabled, onCheckedChange = onSnowflakesChange) },
+                onClick = { onSnowflakesChange(!snowflakesEnabled) },
+            ),
+        ))
         if (animationStyle == LyricsAnimationStyle.FLAMINGO) {
             IosSettingsGroup(title = stringResource(R.string.lyrics_style_flamingo), items = listOf(
                 IosSettingsItem(

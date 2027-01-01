@@ -712,6 +712,9 @@ fun NavGraphBuilder.navigationBuilder(
     sharedComposable("settings/suggestions") {
         SuggestionScreen(navController)
     }
+    sharedComposable("settings/announcements") {
+        com.beatwave.music.ui.screens.settings.AnnouncementsScreen(navController)
+    }
 
     sharedComposable("ambient_mode") {
         AmbientModeScreen(navController)

@@ -672,6 +672,12 @@
     <string name="app_icon_rose">Rose</string>
     <string name="app_icon_copper">Copper</string>
     <string name="app_icon_rust">Rust</string>
+    <string name="app_icon_aurora">Aurora Glass</string>
+    <string name="app_icon_crimson">Crimson Pulse</string>
+    <string name="app_icon_sunset">Sunset Vinyl</string>
+    <string name="app_icon_royal_violet">Royal Violet</string>
+    <string name="app_icon_emerald">Emerald Neon</string>
+    <string name="app_icon_liquid_silver">Liquid Silver</string>
 
     <!-- Presets / DIY -->
     <string name="presets">Presets</string>

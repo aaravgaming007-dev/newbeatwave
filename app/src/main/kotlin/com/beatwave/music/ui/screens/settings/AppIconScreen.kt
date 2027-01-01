@@ -172,11 +172,14 @@ private fun AppIconTile(
                 painter = painterResource(icon.previewRes),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                // The foreground is a 108dp canvas whose outer ring is mask overscan; scaling by
-                // 108/72 leaves exactly the part a launcher mask actually reveals.
+                // Adaptive foregrounds have 108dp mask overscan (zoom by 108/72);
+                // bespoke full-bleed square PNG icons already fill the entire tile cleanly.
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer(scaleX = ADAPTIVE_OVERSCAN, scaleY = ADAPTIVE_OVERSCAN),
+                    .graphicsLayer(
+                        scaleX = if (icon.isFullBleed) 1f else ADAPTIVE_OVERSCAN,
+                        scaleY = if (icon.isFullBleed) 1f else ADAPTIVE_OVERSCAN,
+                    ),
             )
         }
         Text(
