@@ -4,6 +4,25 @@
  */
 package com.beatwave.music.ui.screens.wrapped
 
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import com.beatwave.music.ui.component.sf
 import com.beatwave.music.ui.component.SymbolIcon
 import androidx.compose.animation.AnimatedContent
@@ -164,12 +183,74 @@ fun ReplayStory(
 
     val colorA by animateColorAsState(page.a, tween(900), label = "replayA")
     val colorB by animateColorAsState(page.b, tween(900), label = "replayB")
+    val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
+    val storyLayer = rememberGraphicsLayer()
+
+    val shareCurrentPageAsImage: () -> Unit = {
+        shareScope.launch {
+            runCatching {
+                val baseBmp = storyLayer.toImageBitmap().asAndroidBitmap()
+                    .copy(Bitmap.Config.ARGB_8888, true)
+                val outFile = withContext(Dispatchers.IO) {
+                    val canvas = AndroidCanvas(baseBmp)
+                    val w = baseBmp.width.toFloat()
+                    val h = baseBmp.height.toFloat()
+
+                    // Stamp crisp BeatWave logo + wordmark pill at bottom-center.
+                    val logoSize = (w * 0.085f).coerceIn(48f, 110f)
+                    val pillH = logoSize * 1.38f
+                    val pillW = logoSize * 4.2f
+                    val left = (w - pillW) / 2f
+                    val top = h - pillH - (h * 0.055f)
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.argb(170, 8, 10, 14)
+                    }
+                    canvas.drawRoundRect(RectF(left, top, left + pillW, top + pillH), pillH / 2f, pillH / 2f, bgPaint)
+
+                    val logoRaw = BitmapFactory.decodeResource(context.resources, R.drawable.beatwave_logo)
+                    val logoTop = top + (pillH - logoSize) / 2f
+                    val logoLeft = left + (pillH - logoSize) / 2f
+                    val logoRect = RectF(logoLeft, logoTop, logoLeft + logoSize, logoTop + logoSize)
+                    val logoScaled = Bitmap.createScaledBitmap(logoRaw, logoSize.toInt(), logoSize.toInt(), true)
+                    canvas.drawBitmap(logoScaled, null, logoRect, Paint(Paint.ANTI_ALIAS_FLAG))
+
+                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.WHITE
+                        textSize = logoSize * 0.56f
+                        isFakeBoldText = true
+                        textAlign = Paint.Align.LEFT
+                    }
+                    val textX = logoLeft + logoSize + logoSize * 0.30f
+                    val textY = top + (pillH / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
+                    canvas.drawText("BeatWave", textX, textY, textPaint)
+
+                    val dir = File(context.cacheDir, "wrapped_share").apply { mkdirs() }
+                    val file = File(dir, "beatwave_wrapped_${System.currentTimeMillis()}.png")
+                    FileOutputStream(file).use { stream ->
+                        baseBmp.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                    }
+                    file
+                }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", outFile)
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share BeatWave Wrapped"))
+            }.onFailure {
+                // Fallback to original share handler if bitmap capture fails.
+                Toast.makeText(context, "Could not capture image, sharing summary…", Toast.LENGTH_SHORT).show()
+                onShare()
+            }
+        }
+    }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .flowingGradient(colorA, colorB)
             .pointerInput(ready) {
                 if (!ready) return@pointerInput
                 detectTapGestures(
@@ -184,21 +265,34 @@ fun ReplayStory(
                 )
             },
     ) {
-        AnimatedContent(
-            targetState = page.kind,
-            transitionSpec = {
-                (slideInHorizontally(tween(420, easing = ReplayEase)) { it / 6 } +
-                    scaleIn(tween(420, easing = ReplayEase), initialScale = 0.94f) +
-                    fadeIn(tween(360))) togetherWith
-                    (slideOutHorizontally(tween(280, easing = ReplayEase)) { -it / 8 } +
-                        scaleOut(tween(280), targetScale = 1.04f) +
-                        fadeOut(tween(220)))
-            },
-            label = "replayPage",
-            modifier = Modifier.fillMaxSize(),
-        ) { kind ->
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-                PageContent(kind, state, manager)
+        // Pure full-bleed wrapped story layer (no chrome buttons) recorded for image sharing.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    storyLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(storyLayer)
+                }
+                .flowingGradient(colorA, colorB),
+        ) {
+            AnimatedContent(
+                targetState = page.kind,
+                transitionSpec = {
+                    (slideInHorizontally(tween(420, easing = ReplayEase)) { it / 6 } +
+                        scaleIn(tween(420, easing = ReplayEase), initialScale = 0.94f) +
+                        fadeIn(tween(360))) togetherWith
+                        (slideOutHorizontally(tween(280, easing = ReplayEase)) { -it / 8 } +
+                            scaleOut(tween(280), targetScale = 1.04f) +
+                            fadeOut(tween(220)))
+                },
+                label = "replayPage",
+                modifier = Modifier.fillMaxSize(),
+            ) { kind ->
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+                    PageContent(kind, state, manager)
+                }
             }
         }
         ReplayChrome(
@@ -208,7 +302,7 @@ fun ReplayStory(
             isMuted = isMuted,
             onToggleMute = onToggleMute,
             onClose = onClose,
-            onShare = onShare,
+            onShare = shareCurrentPageAsImage,
             showBars = ready,
         )
     }
