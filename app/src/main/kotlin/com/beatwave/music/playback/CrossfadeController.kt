@@ -74,6 +74,7 @@ class CrossfadeController(
 
     private var smartFadeActive = false
     private var manualFadeActive = false
+    private var queueSwitchActive = false
 
     private var incomingCueTimeMs: Long = 0L
 
@@ -259,6 +260,7 @@ class CrossfadeController(
         fadeEndMs = out.currentPosition + clampedFade
         smartFadeActive = false
         manualFadeActive = true
+        queueSwitchActive = true
         incomingCueTimeMs = positionMs.coerceAtLeast(0L)
         incomingPlaybackRate = 1.0
         lastTempoUpdateAt = 0L
@@ -512,6 +514,7 @@ class CrossfadeController(
         fadeEndMs = endMs
         smartFadeActive = smart
         manualFadeActive = manual
+        queueSwitchActive = false
         incomingCueTimeMs = cueTimeMs.coerceAtLeast(0L)
         val requestedRate = djPlan?.takeIf { it.tier != DjMixTier.PLAIN_CROSSFADE }
             ?.incomingSpeedAdjustment?.toDouble() ?: playbackRate
@@ -571,7 +574,9 @@ class CrossfadeController(
         rideFilters(0f)
         djEngine?.filterFor(incomingPlayer)?.snapToTargets()
 
-        reconcileQueue(outgoingPlayer, incomingPlayer)
+        if (!queueSwitchActive) {
+            reconcileQueue(outgoingPlayer, incomingPlayer)
+        }
 
         incomingPlayer.volume = 0f
         incomingPlayer.playWhenReady = true
@@ -714,7 +719,7 @@ class CrossfadeController(
             smartFadeActive -> AppSettings.smartFadeEnabled.value
             else -> configuredFadeMs() > 0L
         }
-        return stillOn && (outgoing ?: active()).hasNextMediaItem()
+        return stillOn && (queueSwitchActive || (outgoing ?: active()).hasNextMediaItem())
     }
 
     private fun retire(player: ExoPlayer) {

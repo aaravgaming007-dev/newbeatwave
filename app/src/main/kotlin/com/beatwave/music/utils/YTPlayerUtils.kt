@@ -402,7 +402,7 @@ object YTPlayerUtils {
 
                     Timber.tag(TAG).d("  Resolving YouTube metadata for search query...")
 
-                    val metadata = withTimeoutOrNull(5_000L) {
+                    val metadata = withTimeoutOrNull(2_200L) {
                         resolvePlaybackMetadata(videoId, playlistId)
                     } ?: return@runCatching null
                     val (currentSong, meta) = metadata

@@ -4523,7 +4523,9 @@ class MusicService :
         const val CHANNEL_ID = "music_channel_01"
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
-        private const val CHUNK_LENGTH = 10 * 1024 * 1024L // 10MB chunk instead of 512KB to prevent cutoffs
+        // 2 MB streaming chunks return first-byte faster from YouTube CDN while still
+        // populating the full local app playerCache seamlessly across chunk boundaries.
+        private const val CHUNK_LENGTH = 2 * 1024 * 1024L
         // Pre-resolve stream URLs for the next 3 upcoming tracks for instant playback start.
         private const val UPCOMING_PREFETCH_COUNT = 3
         // ~35s at a typical 160kbps stream — comfortably past TrackAnalyzer's
