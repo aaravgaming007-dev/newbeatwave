@@ -395,20 +395,32 @@ private fun ReplayChrome(
             }
             if (showBars) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text("Replay’$year", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Wrapped ’$year", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("Music", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("BeatWave", color = Color.White.copy(alpha = 0.90f), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
                 }
             }
         }
         if (showBars) {
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 14.dp),
+            ) {
                 ChromeCircle(onToggleMute) {
                     SymbolIcon(symbol = if (isMuted) sf("speaker.slash.fill") else sf("speaker.wave.3.fill"), contentDescription = "Mute", size = 16.dp, tint = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
-                ChromeCircle(onShare) {
-                    SymbolIcon(symbol = sf("square.and.arrow.up"), contentDescription = "Share", size = 16.dp, tint = Color.White)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.24f))
+                        .clickable(onClick = onShare)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    SymbolIcon(symbol = sf("square.and.arrow.up"), contentDescription = "Share image", size = 15.dp, tint = Color.White)
+                    Text("Share image", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

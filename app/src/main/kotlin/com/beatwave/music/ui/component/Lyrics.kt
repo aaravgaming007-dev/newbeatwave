@@ -857,16 +857,16 @@ fun Lyrics(
             var shareCardIndex by remember(lines) { mutableStateOf<Int?>(null) }
 
             shareCardIndex?.let { idx ->
-                val targetLine = lines.getOrNull(idx)
-                if (targetLine != null) {
+                if (lines.getOrNull(idx) != null) {
                     FisheyeShareCardDialog(
-                        prevLine = lines.getOrNull(idx - 1)?.text,
-                        activeLine = targetLine.text,
-                        nextLine = lines.getOrNull(idx + 1)?.text,
+                        allLines = lines.map { it.text },
+                        initialIndex = idx,
                         songTitle = mediaMetadata?.title.orEmpty(),
                         artistName = mediaMetadata?.artists?.joinToString { it.name }.orEmpty(),
                         thumbnailUrl = mediaMetadata?.thumbnailUrl,
                         tintColor = fisheyeTint,
+                        highlightStyle = fisheyeHighlight,
+                        showSnowflakes = snowflakesEnabled,
                         fontFamily = lyricsFontFamily,
                         onDismiss = { shareCardIndex = null },
                     )
