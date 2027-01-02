@@ -23,6 +23,19 @@
   </p>
 
   <p>
+    <a href="https://beatwave.de5.net">
+      <img src="https://img.shields.io/badge/Website-beatwave.de5.net-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white" alt="BeatWave Website">
+    </a>
+    <a href="https://instagram.com/vortex.apps">
+      <img src="https://img.shields.io/badge/Instagram-%40vortex.apps-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="VortexApps on Instagram">
+    </a>
+    <a href="upi://pay?pa=akshanshsinha67%40axl&pn=VortexApps&cu=INR">
+      <img src="https://img.shields.io/badge/Donate-UPI-6B4EFF?style=for-the-badge" alt="Donate via UPI">
+    </a>
+  </p>
+  <p><strong>UPI ID:</strong> <code>akshanshsinha67@axl</code></p>
+
+  <p>
     <a href="#features">Features</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#download">Download</a> ·
@@ -179,6 +192,14 @@ BeatWave builds on the shoulders of great open-source projects:
 - **librespot** by [librespot-org](https://github.com/librespot-org) ([Repository](https://github.com/librespot-org/librespot)) — Spotify Connect core vendored under `spotify/native/vendor/`.
 
 See [NOTICE](NOTICE) for full third-party attribution details.
+
+---
+
+## Links & Support
+
+- **Website:** [beatwave.de5.net](https://beatwave.de5.net)
+- **Instagram:** [@vortex.apps](https://instagram.com/vortex.apps)
+- **UPI:** `akshanshsinha67@axl` ([Pay via UPI](upi://pay?pa=akshanshsinha67%40axl&pn=VortexApps&cu=INR))
 
 ---
 
