@@ -5,6 +5,7 @@
 
   <h1>BeatWave</h1>
   <p><strong>Just listen.</strong> An open-source Android music player crafted with Liquid Glass surfaces, kinetic Fisheye Lyrics, and community-driven releases.</p>
+  <p><sub>Based on the FOSS app <a href="https://github.com/cosmictaser-dev/convx">Convx</a> (<code>cosmictaser-dev/convx</code>).</sub></p>
 
   <p>
     <a href="https://github.com/vortexapps67/BeatWave/releases/latest">
@@ -23,6 +24,7 @@
 
   <p>
     <a href="#features">Features</a> ·
+    <a href="#screenshots">Screenshots</a> ·
     <a href="#download">Download</a> ·
     <a href="#project-structure">Architecture</a> ·
     <a href="#build-locally">Build</a> ·
@@ -52,6 +54,16 @@
 | **03** | **Smooth Playback** | Fast InnerTube streaming with smart local caching, prefetching, Automix, and **7 crossfade curve styles**. |
 | **04** | **BeatWave Wrapped** | Animated Spotify-style recap cards with one-tap **Share image** PNG export stamped with the BeatWave logo. |
 | **05** | **Community & Admin** | Supabase-powered feedback & feature voting board, public admin replies, live pinned announcements, and maintenance notices. |
+
+---
+
+## Screenshots
+
+<div align="center">
+  <img src="assets/screenshot-home.jpg" width="320" alt="BeatWave Home screen showing Liquid Glass navigation bar, seasonal Santa cap logo, Jump Back In hero card, and quick-play grid">
+  <br />
+  <sub>Home Screen — Liquid Glass floating navigation, Jump Back In hero card, and quick-play grid</sub>
+</div>
 
 ---
 
@@ -155,6 +167,7 @@ On Windows, use `gradlew.bat` with the same task names. Use `Gms` variants (e.g.
 
 BeatWave builds on the shoulders of great open-source projects:
 
+- **Convx (FOSS base)** by [Cosmic Taser](https://github.com/cosmictaser-dev) ([Repository](https://github.com/cosmictaser-dev/convx)) — the open-source FOSS app BeatWave is based on.
 - **BeatWave (upstream)** by [Cosmic Taser](https://github.com/cosmictaserdev-creator) ([Repository](https://github.com/cosmictaserdev-creator/BeatWave)) — upstream BeatWave codebase.
 - **Vivi Music** by [vivizzz007](https://github.com/vivizzz007) ([Repository](https://github.com/vivizzz007/vivi-music)) — original base app.
 - **Mochy Music** by [realidkroo](https://github.com/realidkroo) ([Repository](https://github.com/realidkroo/Mochy-Music)) — player sheet handle, flow lyrics page, and motion inspiration.
