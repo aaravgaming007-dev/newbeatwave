@@ -411,7 +411,7 @@ fun FisheyeLyrics(
                     label = "fisheyeInk",
                 )
 
-                val baseSize = fontSize.coerceIn(28f, 46f)
+                val baseSize = 45f
                 val timedWords = remember(entry) { entry.wordsWithSpacing() }
                 val fallbackWords = remember(entry.text) {
                     entry.text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
