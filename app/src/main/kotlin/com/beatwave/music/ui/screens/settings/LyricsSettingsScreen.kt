@@ -30,8 +30,11 @@ import com.beatwave.music.constants.AppleMusicLyricsBlurKey
 import com.beatwave.music.constants.FisheyeHighlightStyle
 import com.beatwave.music.constants.FisheyeHighlightStyleKey
 import com.beatwave.music.constants.FisheyeTintColorKey
+import com.beatwave.music.constants.LyricsAtmosphere
+import com.beatwave.music.constants.LyricsAtmosphereKey
 import com.beatwave.music.constants.LyricsGlowEffectKey
 import com.beatwave.music.constants.LyricsSnowflakesEnabledKey
+import com.beatwave.music.constants.LyricsTransliterateKey
 import com.beatwave.music.constants.FlamingoBrightSingingWordsKey
 import com.beatwave.music.constants.FlamingoWordSwellKey
 import com.beatwave.music.constants.FlamingoGlowColorKey
@@ -76,6 +79,24 @@ fun LyricsSettingsScreen(navController: NavController) {
     val (appleBlur, onAppleBlurChange) = rememberPreference(AppleMusicLyricsBlurKey, defaultValue = true)
     val (standardBlur, onStandardBlurChange) = rememberPreference(LyricsStandardBlurKey, defaultValue = false)
     val (snowflakesEnabled, onSnowflakesChange) = rememberPreference(LyricsSnowflakesEnabledKey, defaultValue = false)
+    val (atmosphere, onAtmosphereChange) = rememberEnumPreference(LyricsAtmosphereKey, LyricsAtmosphere.OFF)
+    val (transliterateIndic, onTransliterateIndicChange) = rememberPreference(LyricsTransliterateKey, defaultValue = false)
+    var showAtmosphereDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showAtmosphereDialog) {
+        EnumDialog(
+            title = "Atmosphere particles",
+            current = atmosphere,
+            values = LyricsAtmosphere.entries,
+            valueText = { it.label },
+            onSelect = {
+                onAtmosphereChange(it)
+                onSnowflakesChange(it == LyricsAtmosphere.SNOWFLAKES)
+                showAtmosphereDialog = false
+            },
+            onDismiss = { showAtmosphereDialog = false },
+        )
+    }
     val (fisheyeHighlight, onFisheyeHighlightChange) = rememberEnumPreference(FisheyeHighlightStyleKey, FisheyeHighlightStyle.ALTERNATING)
     val (fisheyeTintInt, onFisheyeTintChange) = rememberPreference(FisheyeTintColorKey, defaultValue = Color.White.toArgb())
     val fisheyeTintColor = Color(fisheyeTintInt)
@@ -168,10 +189,16 @@ fun LyricsSettingsScreen(navController: NavController) {
         IosSettingsGroup(title = "Atmosphere", items = listOf(
             IosSettingsItem(
                 icon = painterResource(R.drawable.lyrics),
-                title = { Text("Falling snowflakes") },
-                description = { Text("Subtle drifting snow particles behind lyrics") },
-                trailingContent = { Switch(checked = snowflakesEnabled, onCheckedChange = onSnowflakesChange) },
-                onClick = { onSnowflakesChange(!snowflakesEnabled) },
+                title = { Text("Atmosphere particles") },
+                description = { Text(if (atmosphere != LyricsAtmosphere.OFF) atmosphere.label else if (snowflakesEnabled) "Snowflakes" else "Off") },
+                onClick = { showAtmosphereDialog = true },
+            ),
+            IosSettingsItem(
+                icon = painterResource(R.drawable.lyrics),
+                title = { Text("Devanagari / Punjabi → Hinglish") },
+                description = { Text("Show Roman letters for Hindi & Punjabi lyrics") },
+                trailingContent = { Switch(checked = transliterateIndic, onCheckedChange = onTransliterateIndicChange) },
+                onClick = { onTransliterateIndicChange(!transliterateIndic) },
             ),
         ))
         if (animationStyle == LyricsAnimationStyle.FLAMINGO) {

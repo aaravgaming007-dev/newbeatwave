@@ -1100,6 +1100,28 @@ fun AdminPanelScreen(navController: NavController) {
 
         Spacer(Modifier.height(24.dp))
 
+        // Manage posted announcements (pin/unpin + delete)
+        AdminAnnouncementsManagerCard(
+            baseUrl = urlDraft.ifBlank { BuildConfig.SUPABASE_URL }.trim().trimEnd('/'),
+            anonKey = keyDraft.ifBlank { BuildConfig.SUPABASE_PUBLISHABLE_KEY }.trim(),
+            sessionPasscode = sessionPasscode,
+            cardBg = cardBg,
+            hairline = hairline,
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        // Live Maintenance / Outage Notice Toggle
+        AdminMaintenanceNoticeCard(
+            baseUrl = urlDraft.ifBlank { BuildConfig.SUPABASE_URL }.trim().trimEnd('/'),
+            anonKey = keyDraft.ifBlank { BuildConfig.SUPABASE_PUBLISHABLE_KEY }.trim(),
+            sessionPasscode = sessionPasscode,
+            cardBg = cardBg,
+            hairline = hairline,
+        )
+
+        Spacer(Modifier.height(24.dp))
+
         // Confirm resetting all feature voting counts to 0
         var showResetVotesDialog by remember { mutableStateOf(false) }
         var resettingVotes by remember { mutableStateOf(false) }
@@ -1410,5 +1432,300 @@ private fun BadgePill(text: String, color: Color) {
             style = AppTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = color,
         )
+    }
+}
+
+private data class ManagedAnnouncement(
+    val id: Long,
+    val title: String,
+    val tag: String,
+    val pinned: Boolean,
+)
+
+@Composable
+private fun AdminAnnouncementsManagerCard(
+    baseUrl: String,
+    anonKey: String,
+    sessionPasscode: String,
+    cardBg: Color,
+    hairline: Color,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<ManagedAnnouncement>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+
+    fun loadList() {
+        if (!baseUrl.startsWith("https://") || anonKey.isBlank()) return
+        loading = true
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conn = (URL("$baseUrl/rest/v1/announcements?select=id,title,tag,pinned&order=created_at.desc&limit=25")
+                        .openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        useCaches = false
+                        setRequestProperty("apikey", anonKey)
+                        setRequestProperty("Authorization", "Bearer $anonKey")
+                    }
+                    try {
+                        if (conn.responseCode !in 200..299) return@runCatching emptyList()
+                        val arr = JSONArray(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+                        buildList {
+                            for (i in 0 until arr.length()) {
+                                val o = arr.getJSONObject(i)
+                                add(
+                                    ManagedAnnouncement(
+                                        id = o.optLong("id"),
+                                        title = o.optString("title"),
+                                        tag = o.optString("tag", "Update"),
+                                        pinned = o.optBoolean("pinned", false),
+                                    )
+                                )
+                            }
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrDefault(emptyList())
+            }
+            loading = false
+            items = loaded
+        }
+    }
+
+    LaunchedEffect(baseUrl, anonKey) { loadList() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg)
+            .border(0.75.dp, hairline, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Manage Announcements",
+                style = AppTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = AppTheme.colorScheme.onSurface,
+            )
+            Text(
+                if (loading) "Loading…" else "Refresh",
+                style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = AppTheme.colorScheme.primary,
+                modifier = Modifier.clickable(enabled = !loading) { loadList() },
+            )
+        }
+        if (items.isEmpty() && !loading) {
+            Text("No posted announcements yet.", style = AppTheme.typography.bodySmall, color = AppTheme.colorScheme.onSurfaceVariant)
+        }
+        items.forEach { ann ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppTheme.colorScheme.background)
+                    .border(0.75.dp, hairline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "${ann.tag}${if (ann.pinned) " · Pinned" else ""}",
+                        style = AppTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (ann.pinned) AppTheme.colorScheme.primary else AppTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        ann.title,
+                        style = AppTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = AppTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    if (ann.pinned) "Unpin" else "Pin",
+                    style = AppTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = AppTheme.colorScheme.primary,
+                    modifier = Modifier.clickable {
+                        scope.launch {
+                            val payload = JSONObject().apply {
+                                put("p_passcode", sessionPasscode)
+                                put("p_id", ann.id)
+                                put("p_pinned", !ann.pinned)
+                            }
+                            postSupabaseRpc(baseUrl, anonKey, "admin_set_announcement_pinned", payload)
+                                .onSuccess {
+                                    items = items.map { if (it.id == ann.id) it.copy(pinned = !ann.pinned) else it }
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Pin update failed", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                )
+                Text(
+                    "Delete",
+                    style = AppTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = AppTheme.colorScheme.error,
+                    modifier = Modifier.clickable {
+                        scope.launch {
+                            val payload = JSONObject().apply {
+                                put("p_passcode", sessionPasscode)
+                                put("p_id", ann.id)
+                            }
+                            postSupabaseRpc(baseUrl, anonKey, "admin_delete_announcement", payload)
+                                .onSuccess {
+                                    items = items.filterNot { it.id == ann.id }
+                                    Toast.makeText(context, "Announcement deleted", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Delete failed", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminMaintenanceNoticeCard(
+    baseUrl: String,
+    anonKey: String,
+    sessionPasscode: String,
+    cardBg: Color,
+    hairline: Color,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(baseUrl, anonKey) {
+        if (!baseUrl.startsWith("https://") || anonKey.isBlank()) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL("$baseUrl/rest/v1/site_status?key=eq.maintenance&select=enabled,message&limit=1")
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    useCaches = false
+                    setRequestProperty("apikey", anonKey)
+                    setRequestProperty("Authorization", "Bearer $anonKey")
+                }
+                try {
+                    if (conn.responseCode !in 200..299) return@runCatching null
+                    val arr = JSONArray(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+                    if (arr.length() == 0) return@runCatching null
+                    val o = arr.getJSONObject(0)
+                    o.optBoolean("enabled", false) to o.optString("message")
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            enabled = loaded.first
+            message = loaded.second
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg)
+            .border(0.75.dp, hairline, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Maintenance / Outage Notice",
+                style = AppTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = AppTheme.colorScheme.onSurface,
+            )
+            FilterChipButton(
+                label = if (enabled) "LIVE" else "Off",
+                selected = enabled,
+                hairline = hairline,
+                onClick = { enabled = !enabled },
+            )
+        }
+        BasicTextField(
+            value = message,
+            onValueChange = { message = it.take(240) },
+            singleLine = true,
+            textStyle = AppTheme.typography.bodySmall.copy(color = AppTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(AppTheme.colorScheme.background)
+                .border(0.75.dp, hairline, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            decorationBox = { inner ->
+                if (message.isEmpty()) {
+                    Text(
+                        "e.g. YouTube streams may be slow right now…",
+                        style = AppTheme.typography.bodySmall,
+                        color = AppTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                inner()
+            },
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(AppTheme.colorScheme.onSurface)
+                .clickable(enabled = !saving) {
+                    saving = true
+                    scope.launch {
+                        val payload = JSONObject().apply {
+                            put("p_passcode", sessionPasscode)
+                            put("p_enabled", enabled)
+                            put("p_message", message.trim())
+                        }
+                        postSupabaseRpc(baseUrl, anonKey, "admin_set_maintenance_notice", payload)
+                            .onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "Maintenance notice is LIVE" else "Maintenance notice turned off",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            .onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Save failed", Toast.LENGTH_SHORT).show()
+                            }
+                        saving = false
+                    }
+                },
+        ) {
+            Text(
+                if (saving) "Saving…" else "Save status",
+                style = AppTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = AppTheme.colorScheme.surface,
+            )
+        }
     }
 }

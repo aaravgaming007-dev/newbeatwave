@@ -160,6 +160,78 @@ $$;
 revoke all on function public.admin_set_suggestion_note(text, text, text) from public;
 grant execute on function public.admin_set_suggestion_note(text, text, text) to anon, authenticated;
 
+-- Toggle pin status on an existing announcement.
+create or replace function public.admin_set_announcement_pinned(
+    p_passcode text,
+    p_id bigint,
+    p_pinned boolean
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public._verify_admin_passcode(p_passcode);
+    update public.announcements
+       set pinned = coalesce(p_pinned, false)
+     where id = p_id;
+    return found;
+end;
+$$;
+
+revoke all on function public.admin_set_announcement_pinned(text, bigint, boolean) from public;
+grant execute on function public.admin_set_announcement_pinned(text, bigint, boolean) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Live Maintenance / Outage Notice (public read + admin RPC write)
+-- ---------------------------------------------------------------------------
+create table if not exists public.site_status (
+    key text primary key,
+    enabled boolean not null default false,
+    message text not null default '',
+    updated_at timestamptz not null default now()
+);
+
+alter table public.site_status enable row level security;
+revoke all on table public.site_status from public, anon, authenticated;
+grant select on table public.site_status to anon, authenticated;
+
+drop policy if exists "Allow public site status reads" on public.site_status;
+create policy "Allow public site status reads"
+    on public.site_status
+    for select
+    to anon, authenticated
+    using (true);
+
+insert into public.site_status (key, enabled, message)
+values ('maintenance', false, '')
+on conflict (key) do nothing;
+
+create or replace function public.admin_set_maintenance_notice(
+    p_passcode text,
+    p_enabled boolean,
+    p_message text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    perform public._verify_admin_passcode(p_passcode);
+    insert into public.site_status (key, enabled, message, updated_at)
+    values ('maintenance', coalesce(p_enabled, false), left(btrim(coalesce(p_message, '')), 240), now())
+    on conflict (key) do update
+    set enabled = excluded.enabled,
+        message = excluded.message,
+        updated_at = now();
+end;
+$$;
+
+revoke all on function public.admin_set_maintenance_notice(text, boolean, text) from public;
+grant execute on function public.admin_set_maintenance_notice(text, boolean, text) to anon, authenticated;
+
 create or replace function public.vote_suggestion(
     p_id text
 )

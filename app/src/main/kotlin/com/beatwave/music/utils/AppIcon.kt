@@ -30,7 +30,7 @@ enum class AppIcon(
     ROYAL_VIOLET("royal_violet", ".LauncherRoyalViolet", R.drawable.ic_icon_royal_violet, R.string.app_icon_royal_violet, isFullBleed = true),
     EMERALD("emerald", ".LauncherEmerald", R.drawable.ic_icon_emerald, R.string.app_icon_emerald, isFullBleed = true),
     LIQUID_SILVER("liquid_silver", ".LauncherLiquidSilver", R.drawable.ic_icon_liquid_silver, R.string.app_icon_liquid_silver, isFullBleed = true),
-    WHITE("white", ".LauncherWhite", R.drawable.ic_icon_white, R.string.app_icon_white, isFullBleed = true),
+    WHITE("white", ".LauncherWhite", R.drawable.ic_launcher_mono, R.string.app_icon_white, isFullBleed = true),
     AZURE("azure", ".LauncherAzure", R.drawable.ic_icon_azure, R.string.app_icon_azure, isFullBleed = true),
     SKY("sky", ".LauncherSky", R.drawable.ic_icon_sky, R.string.app_icon_sky, isFullBleed = true),
     TEAL("teal", ".LauncherTeal", R.drawable.ic_icon_teal, R.string.app_icon_teal, isFullBleed = true),

@@ -695,7 +695,9 @@ fun HomeScreen(
                                 }
                             }
 
-                            // Soft dismissible pinned announcement banner from Admin Panel
+                            // Live maintenance notice, GitHub update card, and pinned announcement banner
+                            com.beatwave.music.ui.component.HomeMaintenanceBanner()
+                            com.beatwave.music.ui.component.HomeUpdateBanner()
                             com.beatwave.music.ui.component.HomeAnnouncementBanner(
                                 onOpenAnnouncements = { navController.navigate("settings/announcements") },
                             )

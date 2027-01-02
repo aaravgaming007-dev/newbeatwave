@@ -862,6 +862,17 @@ val FisheyeTintColorKey = intPreferencesKey("fisheyeTintColor")
 val FisheyeHighlightStyleKey = stringPreferencesKey("fisheyeHighlightStyle")
 /** Subtle drifting snowflakes overlay inside Lyrics view. */
 val LyricsSnowflakesEnabledKey = booleanPreferencesKey("lyricsSnowflakesEnabled")
+/** Atmosphere particle style rendered behind lyrics. */
+val LyricsAtmosphereKey = stringPreferencesKey("lyricsAtmosphere")
+/** One-tap Devanagari/Gurmukhi -> Roman (Hinglish) transliteration toggle. */
+val LyricsTransliterateKey = booleanPreferencesKey("lyricsTransliterate")
+
+enum class LyricsAtmosphere(val label: String) {
+    OFF("Off"),
+    SNOWFLAKES("Snowflakes"),
+    FLOATING_STARS("Floating Stars"),
+    WARM_EMBERS("Warm Embers"),
+}
 
 enum class FisheyeHighlightStyle(val label: String) {
     ALTERNATING("Alternating (Pill / Underline / Pop)"),

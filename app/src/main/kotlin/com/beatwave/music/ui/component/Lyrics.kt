@@ -833,8 +833,38 @@ fun Lyrics(
             .padding(bottom = 12.dp)
     ) {
         val (snowflakesEnabled) = rememberPreference(com.beatwave.music.constants.LyricsSnowflakesEnabledKey, false)
-        if (snowflakesEnabled) {
-            LyricsSnowflakesOverlay(modifier = Modifier.fillMaxSize())
+        val (atmospherePref) = rememberEnumPreference(
+            com.beatwave.music.constants.LyricsAtmosphereKey,
+            com.beatwave.music.constants.LyricsAtmosphere.OFF,
+        )
+        val activeAtmosphere = if (atmospherePref != com.beatwave.music.constants.LyricsAtmosphere.OFF) {
+            atmospherePref
+        } else if (snowflakesEnabled) {
+            com.beatwave.music.constants.LyricsAtmosphere.SNOWFLAKES
+        } else {
+            com.beatwave.music.constants.LyricsAtmosphere.OFF
+        }
+        if (activeAtmosphere != com.beatwave.music.constants.LyricsAtmosphere.OFF) {
+            LyricsAtmosphereOverlay(
+                atmosphere = activeAtmosphere,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        val (transliterateIndic, onTransliterateIndicChange) = rememberPreference(
+            com.beatwave.music.constants.LyricsTransliterateKey,
+            false,
+        )
+        val hasIndicLines = remember(lines) {
+            lines.any { com.beatwave.music.lyrics.IndicTransliterator.hasIndic(it.text) }
+        }
+        val displayedLines = remember(lines, transliterateIndic, hasIndicLines) {
+            if (transliterateIndic && hasIndicLines) {
+                lines.map { entry ->
+                    entry.copy(text = com.beatwave.music.lyrics.IndicTransliterator.toHinglish(entry.text))
+                }
+            } else {
+                lines
+            }
         }
         LyricsTranslationStatus(
             status = translationStatus,
@@ -854,38 +884,59 @@ fun Lyrics(
                 com.beatwave.music.constants.FisheyeHighlightStyleKey,
                 com.beatwave.music.constants.FisheyeHighlightStyle.ALTERNATING,
             )
-            var shareCardIndex by remember(lines) { mutableStateOf<Int?>(null) }
+            var shareCardIndex by remember(displayedLines) { mutableStateOf<Int?>(null) }
 
             shareCardIndex?.let { idx ->
-                if (lines.getOrNull(idx) != null) {
+                if (displayedLines.getOrNull(idx) != null) {
                     FisheyeShareCardDialog(
-                        allLines = lines.map { it.text },
+                        allLines = displayedLines.map { it.text },
                         initialIndex = idx,
                         songTitle = mediaMetadata?.title.orEmpty(),
                         artistName = mediaMetadata?.artists?.joinToString { it.name }.orEmpty(),
                         thumbnailUrl = mediaMetadata?.thumbnailUrl,
                         tintColor = fisheyeTint,
                         highlightStyle = fisheyeHighlight,
-                        showSnowflakes = snowflakesEnabled,
+                        showSnowflakes = activeAtmosphere == com.beatwave.music.constants.LyricsAtmosphere.SNOWFLAKES,
                         fontFamily = lyricsFontFamily,
                         onDismiss = { shareCardIndex = null },
                     )
                 }
             }
 
-            FisheyeLyrics(
-                lines = lines,
-                fontFamily = lyricsFontFamily,
-                fontSize = lyricsTextSize,
-                positionMs = { (sliderPositionProvider() ?: playerConnection.player.currentPosition) + lyricsOffset },
-                isSynced = isSynced,
-                autoScrollEnabled = scrollLyrics,
-                onSeek = { if (isSynced && changeLyrics && !isGuest) playerConnection.player.seekTo((it.toLong() - lyricsOffset).coerceAtLeast(0)) },
-                tintColor = fisheyeTint,
-                highlightStyle = fisheyeHighlight,
-                onLongPressLine = { idx -> shareCardIndex = idx },
-                modifier = Modifier.fillMaxSize(),
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                FisheyeLyrics(
+                    lines = displayedLines,
+                    fontFamily = lyricsFontFamily,
+                    fontSize = lyricsTextSize,
+                    positionMs = { (sliderPositionProvider() ?: playerConnection.player.currentPosition) + lyricsOffset },
+                    isSynced = isSynced,
+                    autoScrollEnabled = scrollLyrics,
+                    onSeek = { if (isSynced && changeLyrics && !isGuest) playerConnection.player.seekTo((it.toLong() - lyricsOffset).coerceAtLeast(0)) },
+                    tintColor = fisheyeTint,
+                    highlightStyle = fisheyeHighlight,
+                    onLongPressLine = { idx -> shareCardIndex = idx },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (hasIndicLines) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = 14.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(if (transliterateIndic) Color.White else Color.White.copy(alpha = 0.22f))
+                            .clickable { onTransliterateIndicChange(!transliterateIndic) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = if (transliterateIndic) "A → अ" else "अ → A",
+                            color = if (transliterateIndic) Color(0xFF09090B) else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
         } else if (usesCrawlRenderer) {
             val lyricsOffset = currentSong?.song?.lyricsOffset?.toLong() ?: 0L
             StarCrawlLyrics(
