@@ -28,8 +28,11 @@ object IndicTransliterator {
         'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
         'य' to "y", 'र' to "r", 'ल' to "l", 'ळ' to "l", 'व' to "v",
         'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
-        'क़' to "q", 'ख़' to "kh", 'ग़' to "gh", 'ज़' to "z",
-        'ड़' to "r", 'ढ़' to "rh", 'फ़' to "f",
+    )
+
+    private val DEVANAGARI_NUKTA = mapOf(
+        "क\u093C" to "q", "ख\u093C" to "kh", "ग\u093C" to "gh", "ज\u093C" to "z",
+        "ड\u093C" to "r", "ढ\u093C" to "rh", "फ\u093C" to "f",
     )
 
     private val GURMUKHI_MAP = mapOf(
@@ -42,7 +45,10 @@ object IndicTransliterator {
         'ਣ' to "n", 'ਤ' to "t", 'ਥ' to "th", 'ਦ' to "d", 'ਧ' to "dh", 'ਨ' to "n",
         'ਪ' to "p", 'ਫ' to "ph", 'ਬ' to "b", 'ਭ' to "bh", 'ਮ' to "m",
         'ਯ' to "y", 'ਰ' to "r", 'ਲ' to "l", 'ਵ' to "v", 'ਸ' to "s", 'ਹ' to "h",
-        'ਸ਼' to "sh", 'ਜ਼' to "z", 'ਫ਼' to "f",
+    )
+
+    private val GURMUKHI_NUKTA = mapOf(
+        "ਸ\u0A3C" to "sh", "ਜ\u0A3C" to "z", "ਫ\u0A3C" to "f",
     )
 
     private val MATRA_SET = setOf(
@@ -59,31 +65,38 @@ object IndicTransliterator {
         while (i < input.length) {
             val ch = input[i]
             val next = input.getOrNull(i + 1)
-            // Skip nukta / virama combining marks (handled with preceding consonant)
-            if (ch == '्' || ch == '੍' || ch == '़' || ch == '਼') {
+            // Skip stray nukta / virama combining marks
+            if (ch == '्' || ch == '੍' || ch == '\u093C' || ch == '\u0A3C') {
                 i++
                 continue
             }
-            val dCons = DEVANAGARI_CONSONANTS[ch]
-            val gVal = GURMUKHI_MAP[ch]
+            val isDevanagariNukta = next == '\u093C'
+            val isGurmukhiNukta = next == '\u0A3C'
+            val dNukta = if (isDevanagariNukta) DEVANAGARI_NUKTA["$ch$next"] else null
+            val gNukta = if (isGurmukhiNukta) GURMUKHI_NUKTA["$ch$next"] else null
+            val consumedNukta = dNukta != null || gNukta != null
+            val after = if (consumedNukta) input.getOrNull(i + 2) else next
+
+            val dCons = dNukta ?: DEVANAGARI_CONSONANTS[ch]
+            val gVal = gNukta ?: GURMUKHI_MAP[ch]
             when {
                 dCons != null -> {
                     sb.append(dCons)
-                    val suppressed = next == '्' || next in MATRA_SET || next == null || next.isWhitespace() || !next.isLetter()
+                    val suppressed = after == '्' || after in MATRA_SET || after == null || after.isWhitespace() || !after.isLetter()
                     if (!suppressed) sb.append('a')
                 }
                 DEVANAGARI_VOWELS.containsKey(ch) -> sb.append(DEVANAGARI_VOWELS[ch])
                 gVal != null -> {
                     sb.append(gVal)
                     val isConsonant = ch in 'ਕ'..'ਹ'
-                    if (isConsonant && next != '੍' && next !in MATRA_SET && next != null && !next.isWhitespace() && next.isLetter()) {
+                    if (isConsonant && after != '੍' && after !in MATRA_SET && after != null && !after.isWhitespace() && after.isLetter()) {
                         sb.append('a')
                     }
                 }
                 ch == '।' || ch == '॥' -> sb.append('.')
                 else -> sb.append(ch)
             }
-            i++
+            i += if (consumedNukta) 2 else 1
         }
         return sb.toString()
     }
