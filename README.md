@@ -1,168 +1,192 @@
 <div align="center">
-  <img src="assets/banner%20dark.png" width="1000" alt="BeatWave poster with the words Just Listen and a phone displaying the music player">
+  <img src="assets/beatwave-hero-banner.jpg" width="100%" alt="BeatWave — Just Listen. Open-source Android music player with Liquid Glass UI">
+
+  <br />
+
   <h1>BeatWave</h1>
-  <p><strong>An open-source Android music player with a calm, glass-inspired interface.</strong></p>
+  <p><strong>Just listen.</strong> An open-source Android music player crafted with Liquid Glass surfaces, kinetic Fisheye Lyrics, and community-driven releases.</p>
+
   <p>
-    <a href="https://trendshift.io/repositories/98501?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-98501" target="_blank" rel="noopener noreferrer">
-      <img src="https://trendshift.io/api/badge/trendshift/repositories/98501/daily?language=Kotlin" alt="cosmictaserdev-creator/BeatWave | Trendshift" width="250" height="55">
+    <a href="https://github.com/vortexapps67/BeatWave/releases/latest">
+      <img src="https://img.shields.io/badge/Download-Latest%20Release-5268D8?style=for-the-badge&logo=android&logoColor=white" alt="Download BeatWave Latest Release">
+    </a>
+    <a href="https://github.com/vortexapps67/BeatWave/stargazers">
+      <img src="https://img.shields.io/github/stars/vortexapps67/BeatWave?style=for-the-badge&logo=github&color=11131a" alt="BeatWave stars on GitHub">
+    </a>
+    <a href="https://github.com/vortexapps67/BeatWave/forks">
+      <img src="https://img.shields.io/github/forks/vortexapps67/BeatWave?style=for-the-badge&logo=github&color=11131a" alt="BeatWave forks on GitHub">
+    </a>
+    <a href="https://github.com/vortexapps67/BeatWave/releases">
+      <img src="https://img.shields.io/github/downloads/vortexapps67/BeatWave/total?style=for-the-badge&label=downloads&logo=github&color=11131a" alt="Total BeatWave release downloads">
     </a>
   </p>
+
   <p>
-    <a href="https://github.com/cosmictaserdev-creator/BeatWave/releases/tag/2.0.4-nightly">
-      <img src="https://img.shields.io/badge/Download-Nightly%202.0.4-5268D8?style=for-the-badge&logo=android&logoColor=white" alt="Download BeatWave Nightly 2.0.4">
-    </a>
-    <a href="https://github.com/cosmictaserdev-creator/BeatWave/stargazers">
-      <img src="https://img.shields.io/github/stars/cosmictaserdev-creator/BeatWave?style=for-the-badge&logo=github&color=1e1e2e" alt="BeatWave stars on GitHub">
-    </a>
-    <a href="https://github.com/cosmictaserdev-creator/BeatWave/forks">
-      <img src="https://img.shields.io/github/forks/cosmictaserdev-creator/BeatWave?style=for-the-badge&logo=github&color=1e1e2e" alt="BeatWave forks on GitHub">
-    </a>
-    <a href="https://github.com/cosmictaserdev-creator/BeatWave/releases">
-      <img src="https://img.shields.io/github/downloads/cosmictaserdev-creator/BeatWave/total?style=for-the-badge&label=total%20downloads&logo=github" alt="Total BeatWave release downloads">
-    </a>
-  </p>
-  <p>
-    <a href="https://ko-fi.com/cosmictaser">
-      <img src="https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support BeatWave on Ko-fi">
-    </a>
-    <a href="upi://pay?pa=cosmictaser%40okicici&pn=CosmicTaser&cu=INR">
-      <img src="https://img.shields.io/badge/Donate-UPI-6B4EFF?style=for-the-badge" alt="Donate via UPI">
-    </a>
-  </p>
-  <p><strong>UPI ID:</strong> <code>cosmictaser@okicici</code><br><strong>UPI payment link:</strong> <code>upi://pay?pa=cosmictaser%40okicici&amp;pn=CosmicTaser&amp;cu=INR</code></p>
-  <p>
+    <a href="#features">Features</a> ·
+    <a href="#download">Download</a> ·
+    <a href="#project-structure">Architecture</a> ·
+    <a href="#build-locally">Build</a> ·
     <a href=".github/CONTRIBUTING.md">Contributing</a> ·
-    <a href="https://discord.gg/Ejeb4cmzfd">Community</a>
+    <a href="https://github.com/vortexapps67/BeatWave/issues">Issues</a>
   </p>
+
   <p>
-    <img src="https://img.shields.io/github/license/cosmictaserdev-creator/BeatWave?style=flat" alt="GPL-3.0 license">
-    <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat&logo=android&logoColor=white" alt="Android 8.0 and later">
+    <img src="https://img.shields.io/github/license/vortexapps67/BeatWave?style=flat-square&color=38bdf8" alt="GPL-3.0 license">
+    <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0 and later">
+    <img src="https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin Multiplatform">
+    <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
   </p>
 </div>
 
-> [!CAUTION]
-> **Nightly 2.0.4 is the build to use right now.** Download it from [GitHub Releases](https://github.com/cosmictaserdev-creator/BeatWave/releases/tag/2.0.4-nightly). Nightlies are pre-release builds, so expect the occasional rough edge. A refreshed Stable release will follow once the remaining issues are fixed.
->
-> The project website is being reworked, so download from GitHub Releases for now.
+---
 
-BeatWave brings music discovery, playback, lyrics, and your library together in one Android app. It is built with Kotlin, Jetpack Compose, and Media3, with custom Cupertino-style controls and Liquid Glass surfaces.
+> [!NOTE]
+> BeatWave ships with a built-in **GitHub Releases Update Banner** — whenever a new APK drops, you get a clean card right on your Home screen.
+
+## At a Glance
+
+| | Highlight | What you get |
+| :---: | --- | --- |
+| **01** | **Fisheye Lyrics** | Real-time AGSL convex lens warp, **45.sp** kinetic word-by-word spotlight, offline Hinglish toggle, atmosphere particles, and multi-line story Share Cards. |
+| **02** | **Liquid Glass UI** | Frosted, refractive glass sheets, floating navigation, Cupertino-style controls, and **19 vivid app icons**. |
+| **03** | **Smooth Playback** | Fast InnerTube streaming with smart local caching, prefetching, Automix, and **7 crossfade curve styles**. |
+| **04** | **BeatWave Wrapped** | Animated Spotify-style recap cards with one-tap **Share image** PNG export stamped with the BeatWave logo. |
+| **05** | **Community & Admin** | Supabase-powered feedback & feature voting board, public admin replies, live pinned announcements, and maintenance notices. |
+
+---
 
 ## Features
 
-### Playback
+### Fisheye Lyrics & Share Cards
+- **AGSL Convex Fisheye Lens:** Wide-angle barrel distortion with dead-center vertical lock, depth-of-field blur, and rim-only dispersion on API 33+ (with a smooth 3D curve fallback on older Android versions).
+- **Kinetic Word-by-Word Spotlight:** Bold **45.sp** typography with customizable lens tint and highlight styles — *Alternating*, *Cutout Pill*, *Underline*, *Glow*, or *Minimal*.
+- **Devanagari / Gurmukhi → Hinglish:** Zero-dependency offline transliteration toggle for instant sing-alongs in Roman script.
+- **Multi-Line Share Cards:** Long-press any line or tap **Share** to pick 1–5 lines and export a sharp story card with blurred album art, baked Fisheye effects, and the BeatWave watermark.
+- **Atmosphere Particles:** Toggle between **Snowflakes**, **Floating Stars**, **Warm Embers**, or **Off** right inside Lyrics Settings.
 
-- Browse and stream music through BeatWave's InnerTube client.
-- Keep listening in the background with notification, lock-screen, and Android Auto controls.
-- Save music for offline listening and manage a local library.
-- Build queues and playlists, set a sleep timer, change playback speed, and use the equalizer.
-- Use crossfade, Automix, and DJ-style transitions.
+### Playback & Transitions
+- Fast streaming via BeatWave's InnerTube client with local caching and upcoming-queue prefetching.
+- **7 Crossfade Curve Styles**, Automix, and DJ-style transitions across manual and queue switches.
+- Background playback with lock-screen, notification, and Android Auto controls.
+- Equalizer, playback speed control, sleep timer, offline downloads, and local library management.
 
-### Lyrics and artwork
+### BeatWave Wrapped
+- Animated story-style listening recap inspired by modern year-in-review experiences.
+- One-tap **Share image** button on every card that exports a crisp PNG with the BeatWave logo.
 
-- Follow synchronized lyrics with word-level highlighting.
-- Explore animated artwork and album-inspired colors.
-- Browse lyrics from multiple providers.
+### Customization & Craft
+- **19 Full-Color App Icons** with vivid diagonal gradients plus a crisp, square-padded monochrome default icon.
+- Frosted Liquid Glass surfaces across sheets, menus, and floating bars.
+- Adaptive layouts tuned for phones and wider screens.
+- Toggleable Christmas Santa cap easter egg on Home & About logos (auto-hides January 20).
 
-### Library and integrations
+### Community & Admin Panel (Supabase)
+- **Feature Voting Board:** Submit suggestions or bug reports, upvote top ideas (tap again to unvote), and read public admin reply notes.
+- **Admin Panel (Settings):** Password-protected dashboard to filter, update status, reply publicly, delete reports, reset votes, manage/pin/delete announcements, and toggle a live maintenance notice.
+- **Live Home Banners:** Soft dismissible pinned announcements banner, maintenance/outage status strip, and GitHub Releases update banner.
 
-- Browse local music and network shares, including SMB and WebDAV.
-- Import playlists from Spotify.
-- Connect Discord Rich Presence, Last.fm, music recognition, and Listen Together.
+### Library & Integrations
+- Local storage and network shares (**SMB** & **WebDAV**).
+- Spotify playlist import.
+- Discord Rich Presence, Last.fm scrobbling, music recognition, and **Listen Together**.
 
-### BeatWave interface
-
-- Frosted, refractive glass surfaces for menus, sheets, and floating controls.
-- Cupertino-style controls built for BeatWave's HIG and Android interaction patterns.
-- Adaptive themes and layouts for phones and wider screens.
+---
 
 ## Download
 
-- **Nightly 2.0.4:** [Download from GitHub Releases](https://github.com/cosmictaserdev-creator/BeatWave/releases/tag/2.0.4-nightly). Nightlies are pre-release builds and may be unstable. On a 32-bit-only phone (for example Galaxy A13) that says "app not compatible", download the `arm32` APK from the same release.
+1. Open [GitHub Releases](https://github.com/vortexapps67/BeatWave/releases/latest).
+2. Download the latest **Universal** APK (or `arm32` on 32-bit-only devices).
+3. Install on **Android 8.0 (API 26) or newer**.
 
-The project website is being reworked. Use GitHub Releases for downloads for now.
+> [!TIP]
+> Only install APKs from the official [vortexapps67/BeatWave](https://github.com/vortexapps67/BeatWave/releases) releases page.
 
-BeatWave supports Android 8.0 (API 26) and later. Install APKs only from sources you trust. Android may ask you to allow installation from the app you used to download the APK.
+---
 
-## Project structure
+## Project Structure
 
-BeatWave is a Gradle multi-module Android project. Keep code in the module that owns the capability, and use its existing public APIs when another module needs it.
+BeatWave is a modular **Kotlin Multiplatform + Android** Gradle project organized by capability:
 
-| Path | Responsibility |
+| Module / Path | Responsibility |
 | --- | --- |
-| `app/` | Android application, screens, ViewModels, navigation, playback service, persistence, and app wiring. |
-| `hig/` | Shared Cupertino-style controls, theme primitives, accessibility helpers, and glass utilities. |
-| `innertube/` | InnerTube client and related models. |
-| `lyrics/` | Lyrics providers, parsing, and lyrics support. |
-| `canvas/` | Animated canvas and catalog features. |
-| `artwork/` | Artwork loading, caching, and transitions. |
+| `app/` | Android app, Compose UI screens (Home, Lyrics, Wrapped, Settings, Admin Panel), ViewModels, playback service, persistence, and DI wiring. |
+| `core/` | Shared foundational modules: `design-system/`, `hig/`, and `innertube/`. |
+| `feature/` | Modular feature layers: `account/`, `canvas/`, `catalog/`, `history/`, `library/`, `listen-together/`, `lyrics/`, `modules/`, `network-storage/`, `playback/`, and `search/`. |
+| `artwork/` | Artwork loading, caching, and smooth transitions. |
+| `canvas/` | Animated canvas support. |
 | `spotify/` | Spotify authentication and playlist import. |
 | `integrations/` | Discord, Last.fm, music recognition, and related integrations. |
-| `network-storage/` | SMB and WebDAV music sources. |
+| `network-storage/` | SMB and WebDAV music source wiring. |
 | `spine/` | Add-on module hosting and lifecycle. |
-| `listen-together-server/` | Server component for Listen Together. |
+| `listen-together-server/` | Backend server component for Listen Together. |
+| `supabase/` | SQL schemas and RPCs for feedback, voting, announcements, and maintenance status (`suggestions.sql`, `community.sql`). |
 
-The Android app uses Jetpack Compose for UI, Media3 for playback, Room for the local library, and DataStore for preferences. App modules are wired through the existing Hilt setup.
+---
 
-## Build locally
+## Build Locally
 
 ### Requirements
+- **JDK 21**
+- **Android Studio** with **Android SDK 37**
+- **Android NDK** (for native components)
 
-- JDK 21
-- Android Studio with Android SDK 37 installed
-- Android NDK for native components
-
-Clone the repository, open it in Android Studio, and let Gradle sync. To build a debug APK or run unit tests from a terminal:
+### Steps
 
 ```bash
+git clone https://github.com/vortexapps67/BeatWave.git
+cd BeatWave
+```
+
+To enable Supabase community features and the Admin Panel, copy `.env.example` to `.env` and fill in your credentials.
+
+```bash
+# Build a debug APK (no Google Play Services)
 ./gradlew :app:assembleUniversalFossDebug
+
+# Run unit tests
 ./gradlew :app:testUniversalFossDebugUnitTest
 ```
 
-On Windows, use `gradlew.bat` with the same task names. The `Foss` build omits Google Play services; the `Gms` build includes Google Cast support.
+On Windows, use `gradlew.bat` with the same task names. Use `Gms` variants (e.g. `assembleUniversalGmsDebug`) if you want Google Cast support.
+
+---
 
 ## Credits
 
-BeatWave would not look or work the way it does without these projects. If you like BeatWave, give them a star too.
+BeatWave builds on the shoulders of great open-source projects:
 
-- **Vivi Music** by [vivizzz007](https://github.com/vivizzz007) ([Repository](https://github.com/vivizzz007/vivi-music)) — the base app BeatWave was forked from.
-- **Mochy Music** by [realidkroo](https://github.com/realidkroo) ([Repository](https://github.com/realidkroo/Mochy-Music)) — the player sheet handle, flow lyrics page, and player motion are adapted from Mochy, along with design inspiration for several features.
-- **BitChord** by [kushagrasinghx](https://github.com/kushagrasinghx) ([Repository](https://github.com/kushagrasinghx/BitChord)) — the lyrics providers and parsers, and the lyrics panel, are adapted from BitChord.
-- **Flamingo** by [Yos-X](https://github.com/shouryadixitisverycool) ([Repository](https://github.com/shouryadixitisverycool/Flamingo)) — the lyrics renderer and player chrome values.
-- **MeloX-Android** by [lladlam](https://github.com/lladlam) ([Repository](https://github.com/lladlam/MeloX-Android)) — the artwork transition timing in `artwork/`.
+- **BeatWave (upstream)** by [Cosmic Taser](https://github.com/cosmictaserdev-creator) ([Repository](https://github.com/cosmictaserdev-creator/BeatWave)) — upstream BeatWave codebase.
+- **Vivi Music** by [vivizzz007](https://github.com/vivizzz007) ([Repository](https://github.com/vivizzz007/vivi-music)) — original base app.
+- **Mochy Music** by [realidkroo](https://github.com/realidkroo) ([Repository](https://github.com/realidkroo/Mochy-Music)) — player sheet handle, flow lyrics page, and motion inspiration.
+- **BitChord** by [kushagrasinghx](https://github.com/kushagrasinghx) ([Repository](https://github.com/kushagrasinghx/BitChord)) — lyrics providers, parsers, and panel foundations.
+- **Flamingo** by [Yos-X](https://github.com/shouryadixitisverycool) ([Repository](https://github.com/shouryadixitisverycool/Flamingo)) — lyrics renderer and player chrome values.
+- **MeloX-Android** by [lladlam](https://github.com/lladlam) ([Repository](https://github.com/lladlam/MeloX-Android)) — artwork transition timing in `artwork/`.
 - **Square** by [Lelonio](https://github.com/Lelonio) ([Repository](https://github.com/Lelonio/Square)) — official music video matching.
-- **compose-hig** by [ienground](https://github.com/ienground) ([Repository](https://github.com/ienground/compose-hig)) — portions of the `hig/` module.
-- **librespot** by [librespot-org](https://github.com/librespot-org) ([Repository](https://github.com/librespot-org/librespot)) — the Spotify Connect core vendored under `spotify/native/vendor/`.
+- **compose-hig** by [ienground](https://github.com/ienground) ([Repository](https://github.com/ienground/compose-hig)) — portions of `core/hig/`.
+- **librespot** by [librespot-org](https://github.com/librespot-org) ([Repository](https://github.com/librespot-org/librespot)) — Spotify Connect core vendored under `spotify/native/vendor/`.
 
-The full license and attribution details live in [NOTICE](NOTICE).
+See [NOTICE](NOTICE) for full third-party attribution details.
 
-## Contributing
+---
 
-Bug reports, fixes, and feature contributions are welcome. Start with the [Contributing Guide](.github/CONTRIBUTING.md), follow the [Code of Conduct](CODE_OF_CONDUCT.md), and read the [Security Policy](SECURITY.md) before reporting a vulnerability.
+## Contributing & Legal
 
-AI agents should also follow the [Agent Contribution Guide](AGENT_CONTRIBUTION_GUIDE.md). Its Android, animation, code review, and requirement discovery skills are bundled under [`contributor/skills/`](contributor/skills/) and work offline.
+Contributions, bug reports, and ideas are welcome — check out the [Contributing Guide](.github/CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), and [Security Policy](SECURITY.md).
 
-## Support
+BeatWave is an independent open-source project and is not affiliated with, endorsed by, or connected to YouTube, Google, or their affiliates. Licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
 
-- [Discord community](https://discord.gg/Ejeb4cmzfd)
-- [Support BeatWave on Ko-fi](https://ko-fi.com/cosmictaser)
-- [Project website (being reworked)](https://cosmictaser.de5.net)
+## Star History
 
-## Legal
-
-BeatWave is an independent project and is not affiliated with, endorsed by, or connected to YouTube, Google, or their affiliates. Some features use unofficial third-party interfaces that may change or stop working. Users are responsible for following applicable laws and service terms.
-
-BeatWave is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for license and third-party attribution details.
-
-## Star history
-
-<a href="https://www.star-history.com/?repos=cosmictaserdev-creator%2FBeatWave&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=cosmictaserdev-creator/BeatWave&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=cosmictaserdev-creator/BeatWave&type=date&theme=light&legend=top-left" />
-   <img alt="BeatWave star history chart" src="https://api.star-history.com/chart?repos=cosmictaserdev-creator/BeatWave&type=date&legend=top-left" />
- </picture>
+<a href="https://www.star-history.com/?repos=vortexapps67%2FBeatWave&type=date&legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=vortexapps67/BeatWave&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=vortexapps67/BeatWave&type=date&theme=light&legend=top-left" />
+    <img alt="BeatWave star history chart" src="https://api.star-history.com/chart?repos=vortexapps67/BeatWave&type=date&legend=top-left" />
+  </picture>
 </a>
 
 ---
 
-Maintained by [Aryan (Cosmic Taser)](https://github.com/cosmictaserdev-creator).
+<div align="center">
+  <sub>Maintained by <a href="https://github.com/vortexapps67">VortexApps</a></sub>
+</div>
