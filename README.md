@@ -5,7 +5,7 @@
 
   <h1>BeatWave</h1>
   <p><strong>Just listen.</strong> An open-source Android music player crafted with Liquid Glass surfaces, kinetic Fisheye Lyrics, and community-driven releases.</p>
-  <p><sub>Based on the FOSS app <a href="https://github.com/cosmictaser-dev/convx">Convx</a> (<code>cosmictaser-dev/convx</code>).</sub></p>
+  <p><sub>Based on the FOSS app <a href="https://github.com/cosmictaserdev-creator/Convx">Convx</a> (<code>cosmictaserdev-creator/Convx</code>).</sub></p>
 
   <p>
     <a href="https://github.com/vortexapps67/BeatWave/releases/latest">
@@ -167,7 +167,7 @@ On Windows, use `gradlew.bat` with the same task names. Use `Gms` variants (e.g.
 
 BeatWave builds on the shoulders of great open-source projects:
 
-- **Convx (FOSS base)** by [Cosmic Taser](https://github.com/cosmictaser-dev) ([Repository](https://github.com/cosmictaser-dev/convx)) — the open-source FOSS app BeatWave is based on.
+- **Convx (FOSS base)** by [Cosmic Taser](https://github.com/cosmictaserdev-creator) ([Repository](https://github.com/cosmictaserdev-creator/Convx)) — the open-source FOSS app BeatWave is based on.
 - **BeatWave (upstream)** by [Cosmic Taser](https://github.com/cosmictaserdev-creator) ([Repository](https://github.com/cosmictaserdev-creator/BeatWave)) — upstream BeatWave codebase.
 - **Vivi Music** by [vivizzz007](https://github.com/vivizzz007) ([Repository](https://github.com/vivizzz007/vivi-music)) — original base app.
 - **Mochy Music** by [realidkroo](https://github.com/realidkroo) ([Repository](https://github.com/realidkroo/Mochy-Music)) — player sheet handle, flow lyrics page, and motion inspiration.
